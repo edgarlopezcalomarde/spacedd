@@ -996,7 +996,12 @@ impl Overlay {
         }
         if self.state_read.elapsed() >= Duration::from_millis(500) {
             self.state = daemon::load_state().unwrap_or_default();
-            self.running = daemon::running();
+            let running = daemon::running();
+            // Al salir de spacedd no debe quedar nada suyo en marcha.
+            if self.running && !running {
+                self.close();
+            }
+            self.running = running;
             // Lo guardado en segundo plano.
             self.sync_disk();
             self.state_read = Instant::now();
