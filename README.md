@@ -1,0 +1,84 @@
+# spacedd
+
+Espacios y sesiones de trabajo para Windows 11, en segundo plano.
+
+## Instalar
+
+```
+cargo build --release
+```
+
+El ejecutable queda en `target\release\spacedd.exe`. Cópialo a una carpeta fija y ábrelo: aparece un icono en la bandeja. Para que arranque con Windows, márcalo en **Ajustes → General** dentro del overlay.
+
+## Atajos
+
+| Atajo | Acción |
+|---|---|
+| Alt+Shift+Espacio | Mostrar u ocultar las sesiones |
+| Alt+Shift+S | Si está cerrado: abre y guarda la sesión actual (o pide nombre). Si está abierto: lo cierra. En modo dock solo lo muestra u oculta |
+| Alt+Shift+F1..F12 | Entrar o salir de una sesión |
+| Alt+1..9 | Ir al espacio (1-5 pantalla izquierda, 6-9 derecha) |
+| Alt+Shift+1..9 | Enviar la ventana activa a un espacio |
+| Alt+Shift+← / → | Mover el espacio visible a la otra pantalla |
+| Ctrl+Alt+Shift+R | **Emergencia:** mostrar todas las ventanas |
+
+Se cambian en los ajustes. El clic derecho en el icono de la bandeja abre el menú.
+
+## Sesiones
+
+Una sesión es un conjunto de ventanas que se muestra solo: al entrar se ocultan las dos pantallas. Nada se cierra al cambiar de una a otra.
+
+**Crear una:** abre lo que necesites, pulsa Alt+Shift+S, ponle nombre e Intro. Se guarda cada programa con su pantalla y posición, las direcciones de las pestañas y las carpetas del Explorador.
+
+**Guardar cambios:** el guardado es manual (Alt+Shift+S con el overlay cerrado, o «Guardar sesión»). El overlay indica *al día* o *con cambios sin guardar*; compara programas, posiciones y número de pestañas, así que navegar dentro de una pestaña no lo cambia.
+
+**Reabrir:** si sus ventanas siguen vivas aparecen al instante; si no, spacedd las abre y las coloca donde estaban.
+
+En el overlay: escribe para buscar, ↑↓ elige, Intro abre, F2 renombra, Ctrl+S guarda, Ctrl+N nueva, Esc cierra. Los cambios de nombre y contenido se guardan solos al salir del campo.
+
+### Qué conviene saber
+
+- Al guardar, spacedd **recorre las pestañas** de Chrome, Edge, Brave, Vivaldi u Opera para leer sus direcciones: se ven cambiar un momento y las pestañas en reposo se recargan. Las ventanas de incógnito no se guardan. En Firefox se guarda el programa, no las pestañas.
+- Windows no dice de qué perfil es cada ventana del navegador. Para fijar uno, pon en **Opciones → Opciones del navegador** `--profile-directory="Profile 2"` (el nombre aparece en `chrome://version`).
+- De otros programas se guardan sus argumentos de arranque, no el documento abierto. Puedes editarlos. Quedan en texto plano: revisa que no contengan contraseñas.
+- Una app de instancia única que ya esté abierta no crea ventana nueva y no entra en la sesión.
+
+## Modo dock
+
+En **Ajustes → General → Modo de uso** eliges entre el panel completo y el **dock lateral**: una columna a la derecha con el dibujo de cada sesión. Alt+Shift+Espacio la muestra y la oculta.
+
+- Clic en una sesión para entrar; «Escritorio» para salir. El cambio es inmediato.
+- **Nueva**: guarda lo que tienes abierto o empieza una vacía.
+- **Clic derecho** (o F2) en una sesión: nombre, aspecto, escritorio y borrado.
+- **La sesión que dejas se guarda sola** en segundo plano, ya oculta, también si cambias con su atajo, desde el menú o con una orden.
+- Marca **No guardar al salir (plantilla)** en las que quieras conservar tal cual, como la de reuniones.
+
+No se guarda sola si su apertura quedó a medias (algún programa no llegó a abrir ventana, o saliste mientras se abría), si tiene «Cerrar sus ventanas al salir», si no quedan ventanas, si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».
+
+## Aspecto y escritorio de cada sesión
+
+- **Aspecto**: color, un icono, la inicial, solo color o una imagen tuya.
+- **Escritorio**: fondo de pantalla propio (en las dos pantallas) y ocultar los iconos. Al volver al escritorio, o al cerrar spacedd, se recupera lo anterior. Si usabas Contenido destacado de Windows, vuelve como imagen fija.
+
+## Antes de una reunión
+
+- Prepara una sesión limpia (la de ejemplo es `reunion`).
+- Activa **No molestar** en Windows: spacedd no silencia notificaciones.
+- Una ventana *nueva* que se abra durante la sesión (aunque sea de otra app) se verá.
+- No se ocultan las ventanas de apps ejecutadas como administrador (aparece un aviso), las ventanas flotantes de herramientas sin ventana principal, el escritorio ni la barra de tareas.
+
+## Órdenes
+
+```
+spacedd overlay | save | open <sesión> | session <sesión> | leave
+spacedd switch <n> | send <n> | move left|right
+spacedd restore | reload | quit
+```
+
+`spacedd restore` muestra todo lo oculto aunque el programa se haya cerrado mal.
+
+## Datos
+
+`%APPDATA%\spacedd\config.toml` (espacios, sesiones, atajos) y `state.toml` (qué ventana está en cada sitio). Las asignaciones de ventanas abiertas sobreviven a reiniciar spacedd, no a reiniciar el equipo; las sesiones guardadas sí.
+
+Para pruebas: `SPACEDD_DIR` cambia la carpeta de datos (y permite otra instancia a la vez) y `SPACEDD_ONLY` limita todo a ventanas cuyo título contenga ese texto.
