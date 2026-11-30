@@ -527,8 +527,16 @@ impl Daemon {
             .unwrap_or_else(|| win::cursor_slot(&self.monitors));
         match scene {
             // Sin tocar el foco: así las apps recién abiertas pueden tomarlo.
-            Some(scene) if !self.model.windows.iter().any(|w| w.space == Space::Scene(scene.name.clone())) => self.launch(&scene),
-            _ => self.focus(slot),
+            Some(scene) if self.model.needs_launch(&scene.name) => {
+                self.model.settle(&scene.name);
+                self.launch(&scene)
+            }
+            _ => {
+                if let Some(name) = name {
+                    self.model.settle(name);
+                }
+                self.focus(slot)
+            }
         }
     }
 
@@ -620,6 +628,15 @@ impl Daemon {
             Action::Open(name) => self.change_scene(Some(&name)),
             Action::Leave => self.change_scene(None),
             Action::Notice(text) => self.notify(&text),
+            Action::Assign(hwnd, session) => {
+                let known = session
+                    .as_ref()
+                    .is_none_or(|name| self.config.scenes.iter().any(|s| &s.name == name));
+                self.refresh();
+                if known && self.model.assign(hwnd, session.as_deref()) {
+                    self.sync(vec![hwnd]);
+                }
+            }
             Action::Adopt(name) => {
                 if self.config.scenes.iter().any(|s| s.name == name) {
                     self.refresh();

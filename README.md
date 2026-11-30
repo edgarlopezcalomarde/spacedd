@@ -30,7 +30,7 @@ Si ya tienes una copia del proyecto, `powershell -ExecutionPolicy Bypass -File .
 | Alt+Shift+F1..F12 | Entrar o salir de una sesión |
 | Ctrl+Alt+Shift+R | **Emergencia:** mostrar todas las ventanas |
 
-Se cambian en los ajustes. Abrir spacedd cuando ya está en marcha muestra las sesiones. El clic derecho en el icono de la bandeja (también entre los iconos ocultos) abre el menú; **Salir** cierra spacedd y la interfaz.
+Se cambian en **Ajustes → General**: pulsa el atajo y luego las teclas nuevas (Esc cancela, Suprimir lo quita). Los que usen la tecla Windows se escriben en `config.toml`. Abrir spacedd cuando ya está en marcha muestra las sesiones. El clic derecho en el icono de la bandeja (también entre los iconos ocultos) abre el menú; **Salir** cierra spacedd y la interfaz.
 
 ## Sesiones
 
@@ -57,18 +57,23 @@ En **Ajustes → General** eliges entre el panel completo y el **dock lateral** 
 
 - Clic en una sesión para entrar; «Escritorio» para salir. El cambio es inmediato.
 - **Nueva**: guarda lo que tienes abierto o empieza una vacía.
-- **Clic derecho** (o F2) en una sesión: nombre, aspecto, escritorio y borrado.
+- **Clic derecho** (o F2) en una sesión: nombre, color, icono, fondo, interruptores y **Eliminar sesión**, que borra al momento y ofrece **Deshacer** mientras el menú siga abierto.
 - **La sesión que dejas se guarda sola** en segundo plano, ya oculta, también si cambias con su atajo, desde el menú o con una orden.
 - Al guardar solo gira un indicador sobre la sesión si lo pides tú; el guardado en segundo plano no muestra nada.
-- Marca **No guardar al salir (plantilla)** en las que quieras conservar tal cual, como la de reuniones.
+- Apaga **Guardar cambios al salir** en las que quieras conservar tal cual (plantillas), como la de reuniones.
 
 Si al abrirla no llegó a aparecer alguna ventana, se guarda igualmente y las que falten se conservan hasta que pulses **Guardar ahora** o se abra entera.
 
 No se guarda sola si tiene «Cerrar sus ventanas al salir», si no quedan ventanas, si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».
 
+## Ajustes
+
+- **Ventanas**: las abiertas y la sesión de cada una; cámbiala en su desplegable o elige **Sin sesión**. La que lleves a una sesión que no está en uso se oculta y aparece al abrirla.
+- **General**: modo de uso, tamaño del dock, atajos, animaciones y arranque con Windows.
+
 ## Congelar al salir
 
-Los programas de una sesión que no se ve se **congelan** a los pocos segundos: siguen en memoria pero no usan procesador, y se despiertan al volver. Viene activado en todas; se quita por sesión con **Congelar sus programas al salir** (clic derecho en el dock, u **Opciones** en el panel completo). Quítalo en las que tengan descargas, servidores, compilaciones o cualquier trabajo que deba seguir.
+Los programas de una sesión que no se ve se **congelan** a los pocos segundos: siguen en memoria pero no usan procesador, y se despiertan al volver. Viene activado en todas; se quita por sesión con **Congelar programas al salir** (clic derecho en el dock, u **Opciones** en el panel completo). Quítalo en las que tengan descargas, servidores, compilaciones o cualquier trabajo que deba seguir.
 
 Nunca se congelan:
 

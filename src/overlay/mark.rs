@@ -1,9 +1,10 @@
 //! La marca que distingue cada sesión: color con icono o inicial, color liso o imagen.
 
 use crate::config::{Scene, parse_color};
+use crate::overlay::widgets::{self, INK};
 use crate::theme;
 use eframe::egui::color_picker::{Alpha, color_picker_color32};
-use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Shape, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{self, Color32, CornerRadius, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
 use windows::Win32::Foundation::{GENERIC_READ, HWND};
@@ -15,19 +16,22 @@ use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
 use windows::core::{HSTRING, w};
 
-const PALETTE: [(&str, &str); 8] = [
-    ("#4cc2a0", "Verde azulado"),
-    ("#5b9cf0", "Azul"),
-    ("#a98bf0", "Violeta"),
-    ("#e8789a", "Rosa"),
-    ("#f28286", "Rojo"),
-    ("#e89a5c", "Naranja"),
-    ("#e3c35c", "Amarillo"),
-    ("#8a93a3", "Pizarra"),
+/// (color, el equivalente de versiones anteriores, nombre).
+const PALETTE: [(&str, &str, &str); 8] = [
+    ("#4cc9a0", "#4cc2a0", "Verde"),
+    ("#5b9df5", "#5b9cf0", "Azul"),
+    ("#b48cf2", "#a98bf0", "Violeta"),
+    ("#ec7fa8", "#e8789a", "Rosa"),
+    ("#f28b82", "#f28286", "Coral"),
+    ("#f0a055", "#e89a5c", "Naranja"),
+    ("#e8c65a", "#e3c35c", "Amarillo"),
+    ("#8a93a6", "#8a93a3", "Gris"),
 ];
-/// Todos los colores de la paleta son claros: encima va tinta oscura.
-const INK: Color32 = Color32::from_rgb(0x10, 0x12, 0x14);
+/// Marca de las sesiones sin color.
+const NONE: Color32 = Color32::from_rgb(0x4a, 0x50, 0x5c);
 pub const PLAIN: &str = "liso";
+/// Ancho para el que están pensadas las rejillas y los interruptores.
+pub const WIDTH: f32 = 320.0;
 /// Lado en píxeles de las imágenes ya recortadas.
 const SIDE: u32 = 96;
 
@@ -43,8 +47,8 @@ const ICONS: [(&str, &str, &[Part]); 11] = [
         "maletin",
         "Maletín",
         &[
-            Line(&[[3., 8.], [21., 8.], [21., 20.], [3., 20.], [3., 8.]]),
-            Line(&[[9., 8.], [9., 4.], [15., 4.], [15., 8.]]),
+            Line(&[[3., 7.], [21., 7.], [21., 20.], [3., 20.], [3., 7.]]),
+            Line(&[[9., 7.], [9., 4.5], [15., 4.5], [15., 7.]]),
             Line(&[[3., 13.], [21., 13.]]),
         ],
     ),
@@ -52,123 +56,92 @@ const ICONS: [(&str, &str, &[Part]); 11] = [
         "codigo",
         "Código",
         &[
-            Line(&[[8., 7.], [3., 12.], [8., 17.]]),
-            Line(&[[16., 7.], [21., 12.], [16., 17.]]),
-            Line(&[[14., 5.], [10., 19.]]),
+            Line(&[[8., 8.], [4., 12.], [8., 16.]]),
+            Line(&[[16., 8.], [20., 12.], [16., 16.]]),
+            Line(&[[13.5, 5.], [10.5, 19.]]),
         ],
     ),
     (
         "video",
         "Vídeo",
         &[
-            Line(&[[3., 7.], [15., 7.], [15., 17.], [3., 17.], [3., 7.]]),
-            Line(&[[15., 11.], [21., 7.], [21., 17.], [15., 13.]]),
+            Line(&[[3., 6.], [16., 6.], [16., 18.], [3., 18.], [3., 6.]]),
+            Line(&[[16., 10.], [21., 7.], [21., 17.], [16., 14.]]),
         ],
     ),
     (
         "chat",
         "Chat",
-        &[Line(&[
-            [4., 5.],
-            [20., 5.],
-            [20., 16.],
-            [11., 16.],
-            [6., 20.],
-            [6., 16.],
-            [4., 16.],
-            [4., 5.],
-        ])],
+        &[Line(&[[4., 5.], [20., 5.], [20., 16.], [9., 16.], [4., 20.], [4., 5.]])],
     ),
     (
         "correo",
         "Correo",
         &[
-            Line(&[[3., 6.], [21., 6.], [21., 18.], [3., 18.], [3., 6.]]),
+            Line(&[[3., 5.], [21., 5.], [21., 19.], [3., 19.], [3., 5.]]),
             Line(&[[3., 7.], [12., 13.], [21., 7.]]),
         ],
     ),
     (
         "libro",
-        "Libro",
+        "Lectura",
         &[
-            Line(&[
-                [12., 7.],
-                [8., 5.],
-                [3., 5.],
-                [3., 18.],
-                [8., 18.],
-                [12., 20.],
-                [16., 18.],
-                [21., 18.],
-                [21., 5.],
-                [16., 5.],
-                [12., 7.],
-            ]),
-            Line(&[[12., 7.], [12., 20.]]),
+            Line(&[[5., 18.], [5., 4.], [19., 4.], [19., 20.], [7., 20.], [5.6, 19.4], [5., 18.]]),
+            Line(&[[5., 18.], [5.6, 16.6], [7., 16.], [19., 16.]]),
         ],
     ),
     (
         "musica",
         "Música",
         &[
-            Ring([7., 18.], 3.),
-            Ring([17., 16.], 3.),
-            Line(&[[10., 18.], [10., 6.], [20., 4.], [20., 16.]]),
+            Ring([6.5, 18.], 2.5),
+            Ring([16.5, 16.], 2.5),
+            Line(&[[9., 18.], [9., 6.], [19., 4.], [19., 16.]]),
         ],
     ),
     (
         "casa",
         "Casa",
         &[
-            Line(&[[3., 11.], [12., 4.], [21., 11.]]),
-            Line(&[[6., 9.], [6., 20.], [18., 20.], [18., 9.]]),
-            Line(&[[10., 20.], [10., 14.], [14., 14.], [14., 20.]]),
+            Line(&[[4., 11.], [12., 4.], [20., 11.]]),
+            Line(&[[6., 10.], [6., 20.], [18., 20.], [18., 10.]]),
         ],
     ),
     (
         "estrella",
-        "Estrella",
+        "Favorito",
         &[Line(&[
-            [12., 4.],
-            [14.4, 9.8],
-            [20.6, 10.2],
-            [15.8, 14.2],
-            [17.3, 20.3],
+            [12., 3.],
+            [14.7, 8.6],
+            [20.8, 9.5],
+            [16.4, 13.8],
+            [17.4, 19.9],
             [12., 17.],
-            [6.7, 20.3],
-            [8.2, 14.2],
-            [3.4, 10.2],
-            [9.6, 9.8],
-            [12., 4.],
+            [6.6, 19.9],
+            [7.6, 13.8],
+            [3.2, 9.5],
+            [9.3, 8.6],
+            [12., 3.],
         ])],
     ),
     (
         "grafica",
-        "Gráfica",
+        "Gráficos",
         &[
-            Line(&[[4., 4.], [4., 20.], [20., 20.]]),
-            Line(&[[9., 20.], [9., 13.]]),
-            Line(&[[13., 20.], [13., 8.]]),
-            Line(&[[17., 20.], [17., 15.]]),
+            Line(&[[5., 20.], [5., 14.]]),
+            Line(&[[10., 20.], [10., 6.]]),
+            Line(&[[15., 20.], [15., 11.]]),
+            Line(&[[20., 20.], [20., 9.]]),
         ],
     ),
     (
         "globo",
-        "Globo",
+        "Web",
         &[
             Ring([12., 12.], 9.),
             Line(&[[3., 12.], [21., 12.]]),
-            Line(&[
-                [12., 3.],
-                [8.8, 7.],
-                [8., 12.],
-                [8.8, 17.],
-                [12., 21.],
-                [15.2, 17.],
-                [16., 12.],
-                [15.2, 7.],
-                [12., 3.],
-            ]),
+            Line(&[[12., 3.], [13.7, 6.], [14.3, 12.], [13.7, 18.], [12., 21.]]),
+            Line(&[[12., 3.], [10.3, 6.], [9.7, 12.], [10.3, 18.], [12., 21.]]),
         ],
     ),
 ];
@@ -183,7 +156,7 @@ const MONITOR: &[Part] = &[
 pub fn next_color(scenes: &[Scene]) -> String {
     PALETTE
         .iter()
-        .find(|c| !scenes.iter().any(|s| s.color == c.0))
+        .find(|c| !scenes.iter().any(|s| s.color == c.0 || s.color == c.1))
         .unwrap_or(&PALETTE[scenes.len() % PALETTE.len()])
         .0
         .into()
@@ -357,148 +330,248 @@ pub fn paint_desktop(painter: &egui::Painter, rect: Rect) {
     strokes(painter, rect, MONITOR, theme::TEXT);
 }
 
-/// Opción pulsable con anillo si está elegida; nueve caben en el panel del dock.
-fn choice(ui: &mut egui::Ui, name: &str, selected: bool, draw: impl FnOnce(&egui::Painter, Rect)) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(31.0, 31.0), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
-    let mark = rect.shrink(4.0);
-    draw(ui.painter(), mark);
-    if selected || response.hovered() || response.has_focus() {
-        let color = if selected || response.has_focus() {
-            theme::ACCENT
-        } else {
-            theme::MUTED
-        };
-        ui.painter().rect_stroke(
-            mark.expand(2.5),
-            corner(mark.expand(2.5)),
-            Stroke::new(1.5, color),
-            StrokeKind::Outside,
-        );
+/// (color de la marca, tinta encima) según el color de la sesión.
+pub fn accent(scene: &Scene) -> (Color32, Color32) {
+    match parse_color(&scene.color) {
+        Some([r, g, b]) => (Color32::from_rgb(r, g, b), INK),
+        None => (NONE, widgets::BRIGHT),
     }
-    response.on_hover_text(name).clicked()
 }
 
-/// Selector de color, icono e imagen. `true` si se ha pedido elegir una imagen.
-pub fn appearance(ui: &mut egui::Ui, scene: &mut Scene, images: &mut Images) -> bool {
-    ui.label(egui::RichText::new("Color").color(theme::MUTED));
-    ui.horizontal_wrapped(|ui| {
+/// Marca redonda en el color pleno de la sesión.
+pub fn paint_round(painter: &egui::Painter, center: egui::Pos2, radius: f32, scene: &Scene, images: &mut Images) {
+    let area = Rect::from_center_size(center, egui::Vec2::splat(radius * 2.0));
+    if let Some(texture) = images.get(painter.ctx(), &scene.image) {
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        let corner = CornerRadius::same(radius as u8);
+        painter.add(egui::epaint::RectShape::filled(area, corner, Color32::WHITE).with_texture(texture, uv));
+        return;
+    }
+    let (fill, ink) = accent(scene);
+    painter.circle_filled(center, radius, fill);
+    if scene.icon == PLAIN {
+        painter.circle_filled(center, radius * 0.32, ink);
+    } else if !symbol(
+        painter,
+        Rect::from_center_size(center, egui::Vec2::splat(radius * 0.92)),
+        &scene.icon,
+        ink,
+    ) && let Some(initial) = scene.name.trim().chars().next()
+    {
+        painter.text(
+            center,
+            egui::Align2::CENTER_CENTER,
+            initial.to_uppercase(),
+            theme::semibold(radius * 0.82),
+            ink,
+        );
+    }
+}
+
+/// Rejilla de `columns` celdas iguales a lo ancho.
+fn grid(ui: &mut egui::Ui, columns: usize, height: f32, count: usize, mut each: impl FnMut(&mut egui::Ui, usize, egui::Vec2)) {
+    let size = vec2((ui.available_width() / columns as f32).floor(), height);
+    // Las filas van seguidas, como una sola rejilla.
+    ui.scope(|ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        for (value, name) in std::iter::once(("", "Sin color")).chain(PALETTE) {
-            let selected = scene.color == value;
-            let clicked = choice(ui, name, selected, |painter, rect| match parse_color(value) {
-                Some([r, g, b]) => {
-                    painter.rect_filled(rect, corner(rect), Color32::from_rgb(r, g, b));
-                }
-                None => {
-                    painter.rect(
-                        rect,
-                        corner(rect),
-                        theme::RAISED,
-                        Stroke::new(1.0, theme::MUTED),
-                        StrokeKind::Inside,
-                    );
+        for row in 0..count.div_ceil(columns) {
+            ui.horizontal(|ui| {
+                for i in row * columns..((row + 1) * columns).min(count) {
+                    each(ui, i, size);
                 }
             });
-            if clicked {
-                scene.color = value.into();
-            }
         }
     });
-    ui.label(egui::RichText::new("Dibujo").color(theme::MUTED));
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        let plain = [("", "Inicial del nombre"), (PLAIN, "Solo color")];
-        for (value, name) in plain.into_iter().chain(ICONS.iter().map(|i| (i.0, i.1))) {
-            let selected = scene.image.is_empty() && scene.icon == value;
-            let preview = Scene {
-                icon: value.into(),
-                image: String::new(),
-                ..scene.clone()
-            };
-            if choice(ui, name, selected, |painter, rect| paint(painter, rect, &preview, images)) {
-                scene.icon = value.into();
-                scene.image.clear();
-            }
+}
+
+/// Color e icono (o imagen) de la sesión. `true` si se ha pedido elegir una imagen.
+pub fn appearance(ui: &mut egui::Ui, scene: &mut Scene, images: &mut Images) -> bool {
+    widgets::heading(ui, "Color");
+    let colors: Vec<(&str, &str, &str)> = std::iter::once(("", "", "Sin color")).chain(PALETTE).collect();
+    grid(ui, 9, 36.0, colors.len(), |ui, i, size| {
+        let (value, old, name) = colors[i];
+        let selected = scene.color == value || (!old.is_empty() && scene.color == old);
+        let clicked = widgets::cell(ui, size, 13.0, selected, name, |painter, center, radius, hover| {
+            let fill = parse_color(value).map_or(NONE, |[r, g, b]| Color32::from_rgb(r, g, b));
+            painter.circle_filled(center, radius, widgets::lift(fill, hover));
+            painter.circle_stroke(center, radius - 0.5, Stroke::new(1.0, Color32::from_white_alpha(46)));
+        });
+        if clicked.clicked() {
+            scene.color = value.into();
         }
     });
+    ui.add_space(8.0);
+
+    widgets::heading(ui, "Icono");
     let mut pick = false;
-    ui.horizontal(|ui| {
-        pick = ui.button("Elegir imagen…").clicked();
-        if !scene.image.is_empty() && ui.button("Quitar imagen").clicked() {
+    let choices: Vec<(&str, &str)> = [("", "Letra"), (PLAIN, "Solo color")]
+        .into_iter()
+        .chain(ICONS.iter().map(|i| (i.0, i.1)))
+        .collect();
+    let (fill, ink) = accent(scene);
+    // Las dos filas del diseño, con la casilla de la imagen al final.
+    grid(ui, 7, 46.0, choices.len() + 1, |ui, i, size| {
+        let Some(&(value, name)) = choices.get(i) else {
+            let selected = !scene.image.is_empty();
+            let response = widgets::cell(ui, size, 19.0, selected, "Elegir imagen", |painter, center, radius, hover| {
+                if selected {
+                    paint_round(painter, center, radius, scene, images);
+                } else {
+                    painter.circle_filled(center, radius, widgets::lift(widgets::SURFACE, hover));
+                    widgets::dashed_circle(painter, center, radius);
+                    let picture: &[&[[f32; 2]]] = &[
+                        &[[3., 4.], [21., 4.], [21., 20.], [3., 20.], [3., 4.]],
+                        &[[21., 16.], [16., 11.], [8., 19.]],
+                    ];
+                    widgets::glyph(painter, center, 18.0, 1.8, widgets::SOFT, picture);
+                    painter.circle_stroke(center + vec2(-2.2, -1.5), 1.2, Stroke::new(1.3, widgets::SOFT));
+                }
+            });
+            pick = response.clicked();
+            return;
+        };
+        let selected = scene.image.is_empty() && scene.icon == value;
+        let initial = scene
+            .name
+            .trim()
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().to_string())
+            .unwrap_or_default();
+        let response = widgets::cell(ui, size, 19.0, selected, name, |painter, center, radius, hover| {
+            let (back, front) = if selected {
+                (fill, ink)
+            } else {
+                (widgets::SURFACE, widgets::SOFT)
+            };
+            painter.circle_filled(center, radius, widgets::lift(back, hover));
+            if value == PLAIN {
+                painter.circle_filled(center, 7.0, front);
+            } else if !symbol(painter, Rect::from_center_size(center, egui::Vec2::splat(18.0)), value, front) {
+                painter.text(center, egui::Align2::CENTER_CENTER, &initial, theme::semibold(16.0), front);
+            }
+        });
+        if response.clicked() {
+            scene.icon = value.into();
             scene.image.clear();
         }
     });
-    if !scene.image.is_empty() && images.get(ui.ctx(), &scene.image).is_none() {
-        ui.label(egui::RichText::new("No se puede leer la imagen elegida.").color(theme::WARN));
-    }
     pick
 }
 
-/// Casilla «Congelar sus programas al salir», marcada salvo que la sesión diga lo contrario.
-pub fn freeze_option(ui: &mut egui::Ui, scene: &mut Scene) {
-    let mut freeze = !scene.keep_running;
-    if ui.checkbox(&mut freeze, "Congelar sus programas al salir").changed() {
-        scene.keep_running = !freeze;
-    }
-    let help = "No gastan procesador hasta que vuelves. Los navegadores y las apps de llamadas, \
-                mensajes o música nunca se congelan.";
-    ui.add(egui::Label::new(egui::RichText::new(help).small().color(theme::MUTED)).wrap());
-}
-
-/// Fondos lisos a un clic; cualquier otro, con el selector.
-const BACKGROUNDS: [(&str, &str); 8] = [
-    ("#000000", "Fondo negro"),
-    ("#1e1f22", "Fondo grafito"),
-    ("#2f3b4a", "Fondo pizarra"),
-    ("#1f3a5f", "Fondo azul"),
-    ("#1f4d3f", "Fondo verde"),
-    ("#3b2a5a", "Fondo morado"),
-    ("#5a2330", "Fondo granate"),
-    ("#d9dbe0", "Fondo claro"),
+/// Fondos lisos a un clic; cualquier otro, con el selector. (color, anterior, nombre)
+const BACKGROUNDS: [(&str, &str, &str); 8] = [
+    ("", "", "El de siempre"),
+    ("#000000", "#000000", "Negro"),
+    ("#2d3446", "#2f3b4a", "Pizarra"),
+    ("#1e3a5f", "#1f3a5f", "Azul noche"),
+    ("#1f4d3f", "#1f4d3f", "Verde bosque"),
+    ("#3d2a5c", "#3b2a5a", "Ciruela"),
+    ("#5c2434", "#5a2330", "Burdeos"),
+    ("#e0e2e6", "#d9dbe0", "Gris claro"),
 ];
 
-/// Fondo e iconos de la sesión. `true` si se ha pedido elegir una imagen de fondo.
+/// Fondo de pantalla de la sesión. `true` si se ha pedido elegir una imagen.
 pub fn desktop_options(ui: &mut egui::Ui, scene: &mut Scene) -> bool {
-    ui.label(egui::RichText::new("Fondo de pantalla").color(theme::MUTED));
-    let color = parse_color(&scene.wallpaper);
-    let name = match color {
-        Some(_) => Some(format!("Color liso {}", scene.wallpaper)),
-        None => std::path::Path::new(&scene.wallpaper)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned()),
-    };
-    ui.add(egui::Label::new(name.as_deref().unwrap_or("El de siempre")).truncate());
     let mut pick = false;
     ui.horizontal(|ui| {
-        pick = ui.button("Elegir imagen…").clicked();
-        if name.is_some() && ui.button("Quitar fondo").clicked() {
-            scene.wallpaper.clear();
-        }
+        widgets::heading(ui, "Fondo de pantalla");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            pick = widgets::pill(ui, "Elegir imagen…", widgets::Pill::Quiet, 34.0, false).clicked();
+        });
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        for (value, label) in BACKGROUNDS {
-            let clicked = choice(ui, label, scene.wallpaper == value, |painter, rect| {
-                let [r, g, b] = parse_color(value).unwrap_or_default();
-                let fill = Color32::from_rgb(r, g, b);
-                // Con borde: los oscuros se confunden con el panel.
-                painter.rect(rect, corner(rect), fill, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
-            });
-            if clicked {
-                scene.wallpaper = value.into();
+    let custom = ui.make_persistent_id("custom-wallpaper");
+    let mut open = ui.data(|d| d.get_temp::<bool>(custom)).unwrap_or(false);
+    let known = |value: &str, old: &str| scene.wallpaper == value || (!old.is_empty() && scene.wallpaper == old);
+    let listed = BACKGROUNDS.iter().any(|b| known(b.0, b.1));
+    let mut chosen = None;
+    grid(ui, 9, 36.0, BACKGROUNDS.len() + 1, |ui, i, size| {
+        let Some(&(value, old, name)) = BACKGROUNDS.get(i) else {
+            let selected = !listed && parse_color(&scene.wallpaper).is_some();
+            let response = widgets::cell(
+                ui,
+                size,
+                13.0,
+                selected,
+                "Color a medida",
+                |painter, center, radius, hover| {
+                    painter.circle_filled(center, radius, widgets::lift(widgets::SURFACE, hover));
+                    widgets::dashed_circle(painter, center, radius);
+                    let cross: &[&[[f32; 2]]] = &[&[[12., 5.], [12., 19.]], &[[5., 12.], [19., 12.]]];
+                    widgets::glyph(painter, center, 12.0, 2.4, widgets::SOFT, cross);
+                },
+            );
+            if response.clicked() {
+                open = !open;
             }
+            return;
+        };
+        let selected = known(value, old);
+        let response = widgets::cell(ui, size, 13.0, selected, name, |painter, center, radius, hover| {
+            let fill = parse_color(value).map_or(widgets::SURFACE, |[r, g, b]| Color32::from_rgb(r, g, b));
+            painter.circle_filled(center, radius, widgets::lift(fill, hover));
+            painter.circle_stroke(center, radius - 0.5, Stroke::new(1.0, Color32::from_white_alpha(46)));
+            if value.is_empty() {
+                paint_desktop_glyph(painter, center, 14.0);
+            }
+        });
+        if response.clicked() {
+            chosen = Some(value);
         }
     });
-    ui.collapsing("Color a medida", |ui| {
-        let [r, g, b] = color.unwrap_or([0x1e, 0x1f, 0x22]);
-        let mut chosen = Color32::from_rgb(r, g, b);
-        if color_picker_color32(ui, &mut chosen, Alpha::Opaque) {
-            scene.wallpaper = format!("#{:02x}{:02x}{:02x}", chosen.r(), chosen.g(), chosen.b());
+    if let Some(value) = chosen {
+        scene.wallpaper = value.into();
+        open = false;
+    }
+    ui.data_mut(|d| d.insert_temp(custom, open));
+    if open {
+        let [r, g, b] = parse_color(&scene.wallpaper).unwrap_or([0x1e, 0x1f, 0x22]);
+        let mut picked = Color32::from_rgb(r, g, b);
+        if color_picker_color32(ui, &mut picked, Alpha::Opaque) {
+            scene.wallpaper = format!("#{:02x}{:02x}{:02x}", picked.r(), picked.g(), picked.b());
         }
-    });
-    ui.checkbox(&mut scene.hide_icons, "Ocultar los iconos del escritorio");
+    }
+    let name = BACKGROUNDS
+        .iter()
+        .find(|b| scene.wallpaper == b.0 || (!b.1.is_empty() && scene.wallpaper == b.1))
+        .map(|b| b.2.to_owned())
+        .or_else(|| parse_color(&scene.wallpaper).map(|_| format!("Color {}", scene.wallpaper)))
+        .unwrap_or_else(|| {
+            let file = std::path::Path::new(&scene.wallpaper).file_name();
+            file.map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()
+        });
+    let label = egui::RichText::new(format!("Fondo: {name}")).size(12.0).color(widgets::MUTED);
+    ui.add(egui::Label::new(label).truncate());
     pick
+}
+
+/// Interruptores de la sesión. «Guardar al salir» solo existe en el modo dock.
+pub fn switches(ui: &mut egui::Ui, scene: &mut Scene, dock: bool) {
+    let colors = accent(scene);
+    ui.spacing_mut().item_spacing.y = 4.0;
+    widgets::switch_row(ui, &mut scene.hide_icons, colors, "Ocultar iconos del escritorio", "");
+    if dock {
+        ui.add_space(8.0);
+        let mut save = !scene.keep;
+        let help = "Si lo apagas, la sesión es una plantilla: siempre empieza igual.";
+        widgets::switch_row(ui, &mut save, colors, "Guardar cambios al salir", help);
+        scene.keep = !save;
+    }
+    ui.add_space(8.0);
+    let mut freeze = !scene.keep_running;
+    let help = "No gastan procesador hasta que vuelves. Navegadores y apps de llamadas, mensajes o música \
+                nunca se congelan.";
+    widgets::switch_row(ui, &mut freeze, colors, "Congelar programas al salir", help);
+    scene.keep_running = !freeze;
+}
+
+fn paint_desktop_glyph(painter: &egui::Painter, center: egui::Pos2, size: f32) {
+    draw(
+        painter,
+        Rect::from_center_size(center, egui::Vec2::splat(size)),
+        MONITOR,
+        widgets::SOFT,
+    );
 }
 
 #[cfg(test)]

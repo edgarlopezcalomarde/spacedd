@@ -24,13 +24,17 @@ El acento no decora. Como mucho una acción principal rellena; «Guardar» solo 
 
 ## Marca de sesión
 
-Cuadrado redondeado con un color de la paleta de sesiones (ocho tonos claros, tinta `#101214` encima) o neutro; dentro, un icono de trazo, la inicial, nada o una imagen. Los colores identifican, no indican estado: la sesión actual lleva además un anillo de acento y el nombre en seminegrita.
+Cuadrado redondeado (redonda en el menú de sesión) con un color de la paleta de sesiones (ocho tonos claros, tinta `#0e1013` encima) o neutro (`#4a505c`, tinta clara); dentro, un icono de trazo, la inicial, nada o una imagen. Los colores identifican, no indican estado: la sesión actual lleva además un anillo de acento y el nombre en seminegrita.
 
 ## Dock
 
 Cuatro tamaños: mini (60 %), pequeño (72 %, el de serie), mediano (86 %) y grande; las medidas son las del grande. El panel y la etiqueta con el nombre no se reducen. Diseño «mix»: píldora oscura de 66 px (`#14161b`, borde `#2a2e36`) a 20 px del borde derecho, centrada en vertical, con casillas redondas de 44 px separadas 10 px. Cada sesión muestra su color apagado (22 % sobre el fondo) con el dibujo en ese color; la actual, el color pleno con tinta `#0e1013` y un anillo del mismo color separado 2 px. El escritorio usa `#343944` y anillo claro. Nueva, ajustes y ocultar son casillas `#1e2128`. Al señalar, la casilla se aclara un 18 % y aparece su nombre en una etiqueta a la izquierda; al pulsar encoge un 5 %.
 
-«Ocultar» la pliega en una pestaña de 6 px en el borde (10 al señalarla) con el color de la sesión actual. El panel lateral de 312 px (clic derecho o F2) comparte fondo y borde, con radio 18. La ventana tiene tamaño fijo y se recorta a lo visible.
+«Ocultar» la pliega en una pestaña de 6 px en el borde (10 al señalarla) con el color de la sesión actual. El panel lateral de 360 px (clic derecho o F2) comparte fondo y borde, con radio 32 y relleno 20; su alto sigue al contenido. La ventana tiene tamaño fijo y se recorta a lo visible.
+
+## Menú de sesión y ajustes
+
+Piezas en `src/overlay/widgets.rs`: botones en cápsula (principal blanco, secundario `#1e2128`, borrar `#f28b82` sobre `#2a1f22`), rótulos en mayúsculas `#9aa1af`, celdas redondas con anillo claro separado para color, icono y fondo, interruptores de 46 × 28 con el color de la sesión y selector segmentado. Borrar no pide confirmación: ofrece **Deshacer**. Los ajustes son una tarjeta propia de 880 × 740 como máximo, radio 32, con las pestañas **Ventanas** y **General** y el guardado abajo.
 
 ## Tipografía
 

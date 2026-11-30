@@ -254,6 +254,7 @@ impl Overlay {
         egui::CollapsingHeader::new("Aspecto")
             .id_salt(("appearance", key))
             .show(ui, |ui| {
+                ui.set_max_width(mark::WIDTH);
                 if mark::appearance(ui, scene, &mut self.images) {
                     request = Some(Request::PickImage(key, mark::Use::Mark));
                 }
@@ -261,6 +262,7 @@ impl Overlay {
         egui::CollapsingHeader::new("Escritorio")
             .id_salt(("desktop", key))
             .show(ui, |ui| {
+                ui.set_max_width(mark::WIDTH);
                 if mark::desktop_options(ui, scene) {
                     request = Some(Request::PickImage(key, mark::Use::Wallpaper));
                 }
@@ -268,6 +270,11 @@ impl Overlay {
         egui::CollapsingHeader::new("Opciones")
             .id_salt(("options", key))
             .show(ui, |ui| {
+                ui.scope(|ui| {
+                    ui.set_max_width(mark::WIDTH);
+                    mark::switches(ui, scene, dock_mode);
+                });
+                ui.add_space(8.0);
                 egui::Grid::new(("options-grid", key)).num_columns(2).show(ui, |ui| {
                     muted(ui, "Navegador");
                     field(ui, editing, &mut scene.browser, "chrome.exe", "Navegador", 300.0);
@@ -289,10 +296,6 @@ impl Overlay {
                     }
                 });
                 ui.checkbox(&mut scene.close_on_exit, "Cerrar sus ventanas al salir");
-                mark::freeze_option(ui, scene);
-                if dock_mode {
-                    ui.checkbox(&mut scene.keep, "No guardar al salir (plantilla)");
-                }
             });
 
         ui.add_space(12.0);

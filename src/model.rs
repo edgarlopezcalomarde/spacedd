@@ -50,6 +50,9 @@ pub struct Window {
     /// Ventanas flotantes ocultadas junto con esta.
     #[serde(default)]
     pub owned: Vec<isize>,
+    /// Llevada a una sesión a mano y aún sin abrir con ella: no cuenta como abierta.
+    #[serde(default)]
+    pub assigned: bool,
     #[serde(skip)]
     pub hidden_at: u32,
     #[serde(skip)]
@@ -178,6 +181,7 @@ impl Model {
             space,
             hidden: false,
             owned: vec![],
+            assigned: false,
             hidden_at: 0,
             shown_at: 0,
             focus: 0,
@@ -213,6 +217,31 @@ impl Model {
                 (show == w.hidden).then_some((w.hwnd, show))
             })
             .collect()
+    }
+
+    /// Pasa una ventana a una sesión (`None`: al escritorio).
+    pub fn assign(&mut self, hwnd: isize, session: Option<&str>) -> bool {
+        let current = self.scene.as_ref().map(|s| s.name.as_str());
+        let by_hand = session.is_some() && session != current;
+        let Some(w) = self.window_mut(hwnd) else { return false };
+        w.space = session.map_or(Space::Desktop, |name| Space::Scene(name.into()));
+        w.assigned = by_hand;
+        true
+    }
+
+    /// ¿Hay que abrir lo guardado de la sesión? Las ventanas llevadas a mano no cuentan.
+    pub fn needs_launch(&self, name: &str) -> bool {
+        let space = Space::Scene(name.into());
+        !self.windows.iter().any(|w| w.space == space && !w.assigned)
+    }
+
+    /// La sesión ya se ha abierto: sus ventanas son todas suyas.
+    pub fn settle(&mut self, name: &str) {
+        let space = Space::Scene(name.into());
+        self.windows
+            .iter_mut()
+            .filter(|w| w.space == space)
+            .for_each(|w| w.assigned = false);
     }
 
     pub fn enter_scene(&mut self, name: &str, monitor: Option<usize>) {
@@ -359,6 +388,20 @@ mod tests {
         m.rename_scene("nueva", "demo");
         assert_eq!(m.scene.as_ref().unwrap().name, "demo");
         assert!(m.plan().is_empty());
+    }
+
+    #[test]
+    fn assigning_windows_by_hand() {
+        let mut m = model();
+        assert!(m.assign(10, Some("a")));
+        assert!(!m.assign(99, Some("a")));
+        assert_eq!(m.plan(), vec![(10, false)]);
+        assert!(m.needs_launch("a"), "lo llevado a mano no sustituye a lo guardado");
+        m.enter_scene("a", None);
+        m.settle("a");
+        assert!(!m.needs_launch("a"));
+        assert!(m.assign(10, None));
+        assert_eq!(m.window(10).unwrap().space, Space::Desktop);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! por encima y un panel a su lado para editar, crear o ver avisos. «Ocultar» la pliega en
 //! una pestaña.
 
+use super::widgets::{self, BG, BRIGHT, INK, LINE, MUTED, Pill, QUIET, SURFACE};
 use super::{MORPH, Overlay, Panel, RING, Request, SaveTarget, Settings, ease, ease_in_out, mark, new_name_id, session_name_id};
 use crate::config::{Scene, parse_color};
 use crate::theme;
@@ -11,13 +12,9 @@ use eframe::egui::{
 };
 
 // Medidas (a tamaño «Grande») y colores del diseño «mix».
-const BG: Color32 = Color32::from_rgb(0x14, 0x16, 0x1b);
-const LINE: Color32 = Color32::from_rgb(0x2a, 0x2e, 0x36);
-const BUTTON: Color32 = Color32::from_rgb(0x1e, 0x21, 0x28);
+const BUTTON: Color32 = SURFACE;
 const DESKTOP_ON: Color32 = Color32::from_rgb(0x34, 0x39, 0x44);
-const GLYPH: Color32 = Color32::from_rgb(0xe4, 0xe8, 0xef);
-const BRIGHT: Color32 = Color32::from_rgb(0xf2, 0xf4, 0xf8);
-const INK: Color32 = Color32::from_rgb(0x0e, 0x10, 0x13);
+const GLYPH: Color32 = widgets::SOFT;
 /// Sesiones sin color.
 const SLATE: Color32 = Color32::from_rgb(0x8a, 0x93, 0xa3);
 
@@ -30,7 +27,8 @@ const PAD: f32 = 11.0;
 const EDGE: f32 = 20.0;
 /// Sitio alrededor de lo visible para las sombras.
 const MARGIN: f32 = 20.0;
-const PANEL: f32 = 312.0;
+const PANEL: f32 = 360.0;
+const PANEL_PADDING: f32 = 20.0;
 /// «Nueva», «Ajustes» y «Ocultar».
 const ACTIONS: f32 = ITEM * 3.0 + SPACE * 2.0;
 /// Alto sin sesiones ni la separación que sigue a cada una, aparte de las dos líneas.
@@ -40,20 +38,6 @@ pub(super) const WIDTH: f32 = EDGE + PILL + SPACE + PANEL + MARGIN;
 
 /// Nombre que se muestra junto a la casilla señalada: texto y altura.
 pub(super) type Tip = (String, f32);
-
-/// Fondo de una tarjeta flotante, con su sombra.
-fn card(ui: &egui::Ui, rect: Rect, radius: u8) {
-    let radius = CornerRadius::same(radius);
-    let shadow = egui::Shadow {
-        offset: [0, 8],
-        blur: 22,
-        spread: 0,
-        color: Color32::from_rgba_unmultiplied(0x10, 0x14, 0x1c, 90),
-    };
-    ui.painter().add(shadow.as_shape(rect, radius));
-    ui.painter()
-        .rect(rect, radius, BG, Stroke::new(1.0, LINE), StrokeKind::Inside);
-}
 
 /// `base` con una parte `amount` de `color`.
 fn mix(base: Color32, color: Color32, amount: f32) -> Color32 {
@@ -67,12 +51,6 @@ fn mix(base: Color32, color: Color32, amount: f32) -> Color32 {
         channel(base.g(), color.g()),
         channel(base.b(), color.b()),
     )
-}
-
-/// Más claro, como al pasar por encima; `amount` va de 0 a 1.
-fn lift(color: Color32, amount: f32) -> Color32 {
-    let channel = |c: u8| (f32::from(c) * (1.0 + 0.18 * amount)).min(255.0) as u8;
-    Color32::from_rgb(channel(color.r()), channel(color.g()), channel(color.b()))
 }
 
 /// Radio del anillo de la sesión actual: crece desde dentro hasta el suyo, que no llega
@@ -138,18 +116,6 @@ fn tile(
     }
 }
 
-/// Dibujo de trazos sobre una rejilla de 24, de `size` de lado.
-fn glyph(painter: &egui::Painter, center: Pos2, size: f32, width: f32, color: Color32, lines: &[&[[f32; 2]]]) {
-    let unit = size / 24.0;
-    let at = |p: [f32; 2]| center + vec2(p[0] - 12.0, p[1] - 12.0) * unit;
-    for line in lines {
-        painter.add(Shape::line(
-            line.iter().map(|&p| at(p)).collect(),
-            Stroke::new(width * unit, color),
-        ));
-    }
-}
-
 fn paint_desktop(painter: &egui::Painter, center: Pos2, k: f32) {
     let unit = 22.0 * k / 24.0;
     let screen = Rect::from_min_max(center + vec2(-9.0, -8.0) * unit, center + vec2(9.0, 4.0) * unit);
@@ -160,7 +126,7 @@ fn paint_desktop(painter: &egui::Painter, center: Pos2, k: f32) {
         StrokeKind::Middle,
     );
     let stand: &[&[[f32; 2]]] = &[&[[8., 20.], [16., 20.]], &[[12., 16.], [12., 20.]]];
-    glyph(painter, center, 22.0 * k, 1.8, BRIGHT, stand);
+    widgets::glyph(painter, center, 22.0 * k, 1.8, BRIGHT, stand);
 }
 
 /// Marca redonda de una sesión: su color apagado, o vivo si es la actual.
@@ -183,7 +149,7 @@ fn session_mark(painter: &egui::Painter, look: Look, k: f32, scene: &Scene, imag
     let color = parse_color(&scene.color).map_or(SLATE, |[r, g, b]| Color32::from_rgb(r, g, b));
     let fill = mix(mix(BG, color, 0.22), color, selected);
     let ink = mix(color, INK, selected);
-    painter.circle_filled(center, radius, lift(fill, hover));
+    painter.circle_filled(center, radius, widgets::lift(fill, hover));
     if scene.icon == mark::PLAIN {
         painter.circle_filled(center, 7.0 * k, color.gamma_multiply(1.0 - selected));
     } else if !mark::symbol(
@@ -221,11 +187,9 @@ impl Overlay {
 
     /// Alto del panel lateral, si toca mostrarlo.
     fn panel_height(&self) -> Option<f32> {
-        match self.panel {
-            Some(Panel::Edit(_)) => Some(690.0),
-            Some(Panel::Add) => Some(220.0),
-            None => (self.message.is_some() || !self.running).then_some(150.0),
-        }
+        let open = self.panel.is_some() || self.message.is_some() || !self.running;
+        // Lo que ocupó su contenido al dibujarlo, más el relleno.
+        open.then_some(self.panel_content + 2.0 * PANEL_PADDING)
     }
 
     /// Devuelve lo pedido y las zonas de la ventana que se ven (con sitio para la sombra).
@@ -262,7 +226,7 @@ impl Overlay {
 
         let rest = column(screen.right() - EDGE, PILL * k, self.dock_height());
         let pill = rest.translate(slide);
-        card(ui, pill, (PILL * k / 2.0) as u8);
+        widgets::card(ui.painter(), pill, (PILL * k / 2.0) as u8);
         let visible = |card: Rect| card.expand(MARGIN).intersect(screen);
         areas.push(visible(rest));
         let mut tip = None;
@@ -284,23 +248,32 @@ impl Overlay {
             // Entra desde el dock.
             let panel = at.translate(slide + vec2((1.0 - enter) * 18.0, 0.0));
             let strength = enter * (1.0 - fold);
-            let inner = panel.shrink(14.0);
+            let inner = panel.shrink(PANEL_PADDING);
             let mut child = ui.new_child(UiBuilder::new().max_rect(inner).layout(Layout::top_down(egui::Align::Min)));
             child.set_opacity(t * strength);
             child.set_clip_rect(panel.expand(MARGIN));
-            card(&child, panel, 18);
+            widgets::card(child.painter(), panel, 32);
             child.set_clip_rect(panel);
-            let from_panel = egui::ScrollArea::vertical()
+            let drawn = egui::ScrollArea::vertical()
                 .id_salt("dock-panel")
-                .show(&mut child, |ui| match content {
-                    Some(Panel::Edit(key)) => self.edit_panel(ui, key),
-                    Some(Panel::Add) => self.add_panel(ui),
-                    None => {
-                        self.notice(ui);
-                        None
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(&mut child, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                    match content {
+                        Some(Panel::Edit(key)) => self.edit_panel(ui, key),
+                        Some(Panel::Add) => self.add_panel(ui),
+                        Some(Panel::Removed) => self.removed_panel(ui),
+                        None => {
+                            self.notice(ui);
+                            None
+                        }
                     }
-                })
-                .inner;
+                });
+            if wanted.is_some() && (drawn.content_size.y - self.panel_content).abs() > 0.5 {
+                self.panel_content = drawn.content_size.y;
+                ui.ctx().request_repaint();
+            }
+            let from_panel = drawn.inner;
             // Lo que se está yendo ya no manda.
             request = request.or(from_panel.filter(|_| wanted.is_some()));
         }
@@ -400,7 +373,8 @@ impl Overlay {
         };
         // Casilla de botón: fondo que se aclara al señalarla.
         let face = |ui: &egui::Ui, look: Look, fill: Color32| {
-            ui.painter().circle_filled(look.center, look.radius, lift(fill, look.hover));
+            ui.painter()
+                .circle_filled(look.center, look.radius, widgets::lift(fill, look.hover));
         };
         let mut y = pill.top() + pad;
 
@@ -479,7 +453,7 @@ impl Overlay {
         let look = tile(ui, &plus, "Nueva sesión", false, BRIGHT, k, morph, tip);
         face(ui, look, if adding { DESKTOP_ON } else { BUTTON });
         let cross: &[&[[f32; 2]]] = &[&[[12., 5.], [12., 19.]], &[[5., 12.], [19., 12.]]];
-        glyph(ui.painter(), look.center, 19.0 * k, 2.0, GLYPH, cross);
+        widgets::glyph(ui.painter(), look.center, 19.0 * k, 2.0, GLYPH, cross);
         // Una sesión que aún se está creando no tiene casilla: gira en «Nueva».
         if matches!(self.saving, Some(SaveTarget::New(_))) {
             saving_badge(ui.painter(), look.center, k, ui.input(|i| i.time));
@@ -502,7 +476,7 @@ impl Overlay {
             &[[4., 16.], [7., 16.]],
             &[[11., 16.], [20., 16.]],
         ];
-        glyph(ui.painter(), look.center, 19.0 * k, 1.8, GLYPH, rails);
+        widgets::glyph(ui.painter(), look.center, 19.0 * k, 1.8, GLYPH, rails);
         let unit = 19.0 * k / 24.0;
         for knob in [vec2(3.0, -4.0), vec2(-3.0, 4.0)] {
             ui.painter()
@@ -510,7 +484,7 @@ impl Overlay {
         }
         if settings.clicked() {
             self.panel = None;
-            self.show_settings(Some(Settings));
+            self.show_settings(Some(Settings::General));
         }
         y += item + space;
 
@@ -518,7 +492,7 @@ impl Overlay {
         let look = tile(ui, &hide, "Ocultar", false, BRIGHT, k, morph, tip);
         face(ui, look, BUTTON);
         let chevron: &[&[[f32; 2]]] = &[&[[9., 6.], [15., 12.], [9., 18.]]];
-        glyph(ui.painter(), look.center, 19.0 * k, 2.0, GLYPH, chevron);
+        widgets::glyph(ui.painter(), look.center, 19.0 * k, 2.0, GLYPH, chevron);
         if hide.clicked() {
             self.panel = None;
             self.collapsed = true;
@@ -532,13 +506,13 @@ impl Overlay {
             ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
         };
         if !self.running {
-            wrapped(ui, "spacedd no está en ejecución".into(), theme::DANGER);
-            if ui.button("Iniciar spacedd").clicked() {
+            wrapped(ui, "spacedd no está en ejecución".into(), widgets::DANGER);
+            if widgets::pill(ui, "Iniciar spacedd", Pill::Quiet, 40.0, false).clicked() {
                 self.start_daemon();
             }
         } else if let Some((text, error)) = self.message.clone() {
-            wrapped(ui, text, if error { theme::DANGER } else { theme::TEXT });
-            if error && ui.button("Entendido").clicked() {
+            wrapped(ui, text, if error { widgets::DANGER } else { QUIET });
+            if error && widgets::pill(ui, "Entendido", Pill::Quiet, 36.0, false).clicked() {
                 self.message = None;
             }
         }
@@ -550,78 +524,127 @@ impl Overlay {
             return None;
         };
         let active = self.current().is_some_and(|s| s.key == key);
-        let confirming = self
-            .confirm_delete
-            .is_some_and(|(k, at)| k == key && at.elapsed().as_secs() < 4);
+        let idle = self.saving.is_none();
         let mut request = None;
+        let mut done = false;
         let scene = &mut self.config.scenes[index];
 
         ui.horizontal(|ui| {
-            let edit = egui::TextEdit::singleline(&mut scene.name)
-                .id(session_name_id())
-                .font(theme::semibold(16.0))
-                .desired_width(ui.available_width() - 70.0);
-            let response = ui.add(edit);
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Nombre de la sesión"));
-            self.editing |= response.has_focus();
-            if ui.button("Listo").clicked() {
-                self.panel = None;
-            }
+            let (at, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
+            mark::paint_round(ui.painter(), at.center(), 22.0, scene, &mut self.images);
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                done = widgets::pill(ui, "Listo", Pill::Primary, 44.0, false).clicked();
+                let width = ui.available_width();
+                self.editing |= name_field(ui, &mut scene.name, session_name_id(), width, "Nombre de la sesión").0;
+            });
         });
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         if mark::appearance(ui, scene, &mut self.images) {
             request = Some(Request::PickImage(key, mark::Use::Mark));
         }
-        ui.add_space(10.0);
+        ui.add_space(8.0);
         if mark::desktop_options(ui, scene) {
             request = Some(Request::PickImage(key, mark::Use::Wallpaper));
         }
-        ui.add_space(10.0);
-        ui.checkbox(&mut scene.keep, "No guardar al salir (plantilla)");
-        mark::freeze_option(ui, scene);
-        if active
-            && ui
-                .add_enabled(self.saving.is_none(), egui::Button::new("Guardar ahora"))
-                .clicked()
-        {
-            request = Some(Request::SaveCurrent);
+        ui.add_space(6.0);
+        let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(line, 0.0, LINE);
+        ui.add_space(6.0);
+        mark::switches(ui, scene, true);
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if widgets::pill(ui, "Eliminar sesión", Pill::Danger, 44.0, true).clicked() {
+                request = Some(Request::Delete(key));
+            }
+            if active {
+                ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_enabled_ui(idle, |ui| {
+                        if widgets::pill(ui, "Guardar ahora", Pill::Quiet, 44.0, false).clicked() {
+                            request = Some(Request::SaveCurrent);
+                        }
+                    });
+                });
+            }
+        });
+        if done {
+            self.panel = None;
         }
-        ui.add_space(10.0);
-        let label = if confirming {
-            "Confirmar: eliminar sesión"
-        } else {
-            "Eliminar sesión"
-        };
-        if ui.button(RichText::new(label).color(theme::DANGER)).clicked() {
-            request = Some(Request::Delete(key));
-        }
-        if confirming {
-            ui.label(RichText::new("Sus ventanas abiertas vuelven al escritorio.").color(theme::MUTED));
-        }
-        ui.add_space(8.0);
+        self.notice(ui);
+        request
+    }
+
+    /// Lo que queda al borrar una sesión: la ocasión de arrepentirse.
+    fn removed_panel(&mut self, ui: &mut egui::Ui) -> Option<Request> {
+        let mut request = None;
+        let name = self.removed.as_ref().map(|r| r.1.name.clone()).unwrap_or_default();
+        let title = RichText::new("Sesión eliminada").font(theme::semibold(15.0)).color(BRIGHT);
+        ui.label(title);
+        let help = format!("«{name}» ya no está. Sus ventanas abiertas vuelven al escritorio.");
+        ui.add(egui::Label::new(RichText::new(help).size(13.0).color(MUTED)).wrap());
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if widgets::pill(ui, "Deshacer", Pill::Primary, 44.0, false).clicked() {
+                request = Some(Request::Undo);
+            }
+            if widgets::pill(ui, "Listo", Pill::Quiet, 44.0, false).clicked() {
+                self.panel = None;
+            }
+        });
         self.notice(ui);
         request
     }
 
     fn add_panel(&mut self, ui: &mut egui::Ui) -> Option<Request> {
         let mut request = None;
-        let label = ui.label(RichText::new("Nombre de la sesión nueva").font(theme::semibold(14.0)));
-        let edit = egui::TextEdit::singleline(&mut self.new_name)
-            .id(new_name_id())
-            .desired_width(f32::INFINITY);
-        let response = ui.add(edit).labelled_by(label.id);
-        let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        widgets::heading(ui, "Sesión nueva");
+        let width = ui.available_width();
+        let (focused, entered) = name_field(ui, &mut self.new_name, new_name_id(), width, "Nombre de la sesión nueva");
+        self.editing |= focused;
         let idle = self.saving.is_none() && self.running;
-        if theme::primary(ui, idle, "Guardar lo que tengo abierto").clicked() || enter {
-            request = Some(Request::SaveAs(self.new_name.clone()));
-        }
-        if ui.add_enabled(idle, egui::Button::new("Empezar una vacía")).clicked() {
-            request = Some(Request::NewEmpty(Some(self.new_name.clone())));
-        }
-        ui.add_space(6.0);
+        ui.add_space(4.0);
+        ui.add_enabled_ui(idle, |ui| {
+            if widgets::pill(ui, "Guardar lo que tengo abierto", Pill::Primary, 44.0, false).clicked() || entered {
+                request = Some(Request::SaveAs(self.new_name.clone()));
+            }
+            if widgets::pill(ui, "Empezar una vacía", Pill::Quiet, 44.0, false).clicked() {
+                request = Some(Request::NewEmpty(Some(self.new_name.clone())));
+            }
+        });
         self.notice(ui);
         request
     }
+}
+
+/// Campo de nombre en forma de cápsula. Devuelve (tiene el foco, se ha pulsado Intro).
+fn name_field(ui: &mut egui::Ui, value: &mut String, id: Id, width: f32, name: &str) -> (bool, bool) {
+    let frame = egui::Frame::new()
+        .fill(SURFACE)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(22))
+        .inner_margin(egui::Margin::symmetric(16, 7));
+    let shown = frame.show(ui, |ui| {
+        let edit = egui::TextEdit::singleline(value)
+            .id(id)
+            .font(theme::semibold(15.0))
+            .text_color(BRIGHT)
+            .frame(egui::Frame::NONE)
+            .align(egui::Align2::LEFT_CENTER)
+            .min_size(vec2(0.0, 30.0))
+            .desired_width(width - 34.0);
+        ui.add(edit)
+    });
+    let response = shown.inner;
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name));
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            shown.response.rect.expand(1.0),
+            CornerRadius::same(23),
+            Stroke::new(2.0, BRIGHT),
+            StrokeKind::Outside,
+        );
+    }
+    let entered = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    (response.has_focus(), entered)
 }
 
 #[cfg(test)]

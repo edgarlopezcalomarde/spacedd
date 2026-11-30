@@ -207,6 +207,8 @@ pub enum Action {
     Scene(String),
     Open(String),
     Leave,
+    /// Pasa una ventana a una sesión, o al escritorio.
+    Assign(isize, Option<String>),
     /// Aviso en la bandeja, de parte de otro proceso de spacedd.
     Notice(String),
     /// Las ventanas visibles pasan a ser las de la sesión.
@@ -226,6 +228,11 @@ pub fn parse_command(text: &str) -> Option<Action> {
         "session" | "scene" if !rest.is_empty() => Action::Scene(rest.into()),
         "open" if !rest.is_empty() => Action::Open(rest.into()),
         "leave" if rest.is_empty() => Action::Leave,
+        "assign" => {
+            let (window, session) = rest.split_once(' ').unwrap_or((rest, ""));
+            let session = Some(session.trim()).filter(|s| !s.is_empty());
+            Action::Assign(window.parse().ok()?, session.map(Into::into))
+        }
         "notice" if !rest.is_empty() => Action::Notice(rest.into()),
         "adopt" if !rest.is_empty() => Action::Adopt(rest.into()),
         "rename" => {
@@ -481,7 +488,7 @@ mod tests {
         for gone in ["widget", "switch", "workspaces"] {
             assert!(!text.contains(gone), "{gone}");
         }
-        for command in ["widget", "switch 1", "send 2", "move left", "assign 1 2"] {
+        for command in ["widget", "switch 1", "send 2", "move left"] {
             assert_eq!(parse_command(command), None, "{command}");
         }
     }
@@ -524,6 +531,12 @@ mod tests {
             Some(Action::Scene("demo cliente".into()))
         );
         assert_eq!(parse_command("quit now"), None);
+        assert_eq!(parse_command("assign 12"), Some(Action::Assign(12, None)));
+        assert_eq!(
+            parse_command("assign 12 mi sesión"),
+            Some(Action::Assign(12, Some("mi sesión".into())))
+        );
+        assert_eq!(parse_command("assign x"), None);
         assert_eq!(
             parse_command("rename a b\tc d"),
             Some(Action::Rename("a b".into(), "c d".into()))

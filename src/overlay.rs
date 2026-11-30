@@ -5,6 +5,7 @@ mod dock;
 mod mark;
 mod session;
 mod settings;
+pub mod widgets;
 
 use crate::capture::{self, Capturer, Snapshot};
 use crate::config::{self, Config, Mode, Scene};
@@ -44,6 +45,8 @@ const LIST: f32 = 300.0;
 enum Panel {
     Edit(u64),
     Add,
+    /// Acaba de borrarse una sesión y se puede deshacer.
+    Removed,
 }
 
 enum Job {
@@ -78,11 +81,16 @@ enum Request {
     NewEmpty(Option<String>),
     Delete(u64),
     PickImage(u64, mark::Use),
+    /// Recupera la última sesión borrada desde el dock.
+    Undo,
 }
 
-/// La vista de ajustes, cuando está abierta.
+/// Pestaña de los ajustes, cuando están abiertos.
 #[derive(PartialEq, Clone, Copy)]
-struct Settings;
+enum Settings {
+    Windows,
+    General,
+}
 
 struct Overlay {
     config: Config,
@@ -134,6 +142,12 @@ struct Overlay {
     picking: Option<(u64, mark::Use, Receiver<Option<String>>)>,
     /// Dock plegado en una pestaña, y el último nombre mostrado junto a él.
     collapsed: bool,
+    /// Última sesión borrada desde el dock: (posición, contenido).
+    removed: Option<(usize, Scene)>,
+    /// Alto que ocupó el contenido del panel del dock.
+    panel_content: f32,
+    /// Atajo que se está grabando en los ajustes.
+    recording: Option<usize>,
     tip: Option<dock::Tip>,
     /// Zonas a las que está recortada la ventana (modo dock), en píxeles.
     region: Vec<[i32; 4]>,
@@ -330,6 +344,9 @@ impl Overlay {
             images: mark::Images::default(),
             picking: None,
             collapsed: false,
+            removed: None,
+            panel_content: 600.0,
+            recording: None,
             tip: None,
             region: Vec::new(),
             context: ctx.clone(),
@@ -661,9 +678,45 @@ impl Overlay {
         }
     }
 
+    /// Mientras se graba un atajo, las teclas son para él.
+    // shortcut: los atajos globales siguen activos, así que no se puede grabar uno que spacedd ya use ni
+    // la tecla Windows; pausarlos desde aquí si llega a estorbar.
+    fn record_hotkey(&mut self, ctx: &egui::Context) {
+        let Some(slot) = self.recording else { return };
+        let keys: Vec<_> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+                .collect()
+        });
+        ctx.input_mut(|i| {
+            i.events
+                .retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)));
+        });
+        for (key, modifiers) in keys {
+            match settings::record(key, modifiers) {
+                settings::Recorded::Ignore => continue,
+                settings::Recorded::Cancel => {}
+                settings::Recorded::Clear => self.hotkey(slot).clear(),
+                settings::Recorded::Combo(combo) => *self.hotkey(slot) = combo,
+            }
+            self.recording = None;
+            break;
+        }
+    }
+
     /// Abre o cierra los ajustes. En modo dock cambia la ventana entera, así que la vista
     /// actual se desvanece antes.
     fn show_settings(&mut self, target: Option<Settings>) {
+        self.recording = None;
         if self.config.mode == Mode::Dock {
             self.leaving = Some((0.0, target));
         } else {
@@ -716,6 +769,30 @@ impl Overlay {
                 let chosen = mark::pick_image(owner as isize, purpose, self.context.clone());
                 self.picking = Some((key, purpose, chosen));
             }
+            // En el dock se borra al momento y se ofrece deshacer.
+            Request::Delete(key) if self.docked() => {
+                let Some(index) = self.config.scenes.iter().position(|s| s.key == key) else {
+                    return;
+                };
+                self.removed = Some((index, self.config.scenes.remove(index)));
+                self.pick = Pick::Desktop;
+                self.panel = Some(Panel::Removed);
+                self.persist();
+            }
+            Request::Undo => {
+                let Some((index, scene)) = self.removed.take() else {
+                    return;
+                };
+                if self.config.scenes.iter().any(|s| s.name == scene.name) {
+                    self.message = Some((format!("Ya hay otra sesión llamada «{}».", scene.name), true));
+                    return;
+                }
+                let key = scene.key;
+                self.config.scenes.insert(index.min(self.config.scenes.len()), scene);
+                if self.persist() {
+                    self.panel = Some(Panel::Edit(key));
+                }
+            }
             Request::Delete(key) => {
                 let confirmed = self
                     .confirm_delete
@@ -748,6 +825,10 @@ impl Overlay {
     }
 
     fn keyboard(&mut self, ctx: &egui::Context) -> Option<Request> {
+        if self.recording.is_some() {
+            self.record_hotkey(ctx);
+            return None;
+        }
         let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if pressed(Modifiers::NONE, Key::Escape) {
             if self.panel.take().is_none() {
@@ -800,9 +881,7 @@ impl Overlay {
     }
 
     fn header(&mut self, ui: &mut egui::Ui) {
-        if self.settings.is_some() {
-            ui.label(egui::RichText::new("Ajustes").font(theme::semibold(18.0)));
-        } else {
+        {
             let edit = egui::TextEdit::singleline(&mut self.search)
                 .id(search_id())
                 .font(theme::regular(18.0))
@@ -821,13 +900,8 @@ impl Overlay {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             theme::keycap(ui, "Esc");
-            let label = if self.settings.is_some() {
-                "Volver a sesiones"
-            } else {
-                "Ajustes"
-            };
-            if ui.button(label).clicked() {
-                self.show_settings(self.settings.is_none().then_some(Settings));
+            if ui.button("Ajustes").clicked() {
+                self.show_settings(self.settings.is_none().then_some(Settings::General));
             }
         });
     }
@@ -963,10 +1037,7 @@ impl Overlay {
         let list = Rect::from_min_max(egui::pos2(middle.right() - LIST, middle.top()), middle.max);
         let detail = Rect::from_min_max(middle.min, egui::pos2(list.left(), middle.bottom()));
 
-        let sessions = self.settings.is_none();
-        if sessions {
-            ui.painter().rect_filled(list.shrink2(vec2(1.0, 0.0)), 0.0, theme::SURFACE);
-        }
+        ui.painter().rect_filled(list.shrink2(vec2(1.0, 0.0)), 0.0, theme::SURFACE);
         let line = Stroke::new(1.0, theme::LINE);
         ui.painter().hline(panel.x_range(), header.bottom(), line);
         ui.painter().hline(panel.x_range(), footer.top(), line);
@@ -977,13 +1048,9 @@ impl Overlay {
             ui,
         ));
         let down = Layout::top_down(Align::Min);
-        if sessions {
-            let from_list = self.list(&mut area(list.shrink(10.0), down, ui));
-            let from_detail = self.detail(&mut area(detail.shrink2(vec2(20.0, 12.0)), down, ui));
-            request = request.or(from_list).or(from_detail);
-        } else {
-            self.settings_view(&mut area(middle.shrink2(vec2(20.0, 12.0)), down, ui));
-        }
+        let from_list = self.list(&mut area(list.shrink(10.0), down, ui));
+        let from_detail = self.detail(&mut area(detail.shrink2(vec2(20.0, 12.0)), down, ui));
+        request = request.or(from_list).or(from_detail);
         let from_footer = self.footer(&mut area(
             footer.shrink2(vec2(20.0, 8.0)),
             Layout::left_to_right(Align::Center),
@@ -1204,7 +1271,11 @@ impl eframe::App for Overlay {
             if !first {
                 self.clip(&ctx, &[]);
             }
-            self.palette(ui, t)
+            if self.settings.is_some() {
+                self.settings_panel(ui, t)
+            } else {
+                self.palette(ui, t)
+            }
         };
         if let Some(request) = request {
             self.run_request(request);
