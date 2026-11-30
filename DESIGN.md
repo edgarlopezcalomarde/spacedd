@@ -28,9 +28,9 @@ Cuadrado redondeado con un color de la paleta de sesiones (ocho tonos claros, ti
 
 ## Dock
 
-Columna de 96 px pegada al borde derecho, centrada en vertical, con marcas de 40 px y el nombre debajo. Las acciones (nueva, ajustes, ocultar) son casillas iguales con la marca en contorno. Un solo panel lateral de 312 px para editar (clic derecho o F2), crear o avisar. La ventana tiene tamaño fijo y se recorta a lo visible: no tapa clics ni parpadea al abrir paneles.
+Diseño «mix»: píldora oscura de 66 px (`#14161b`, borde `#2a2e36`) a 20 px del borde derecho, centrada en vertical, con casillas redondas de 44 px separadas 10 px. Cada sesión muestra su color apagado (22 % sobre el fondo) con el dibujo en ese color; la actual, el color pleno con tinta `#0e1013` y un anillo del mismo color separado 2 px. El escritorio usa `#343944` y anillo claro. Nueva, ajustes y ocultar son casillas `#1e2128`. Al señalar, la casilla se aclara un 18 % y aparece su nombre en una etiqueta a la izquierda; al pulsar encoge un 5 %.
 
-En el dock, un guardado pedido a mano se indica con un arco que gira en la esquina de la marca; al terminar no se anuncia nada. Borrar o guardar no abre paneles; solo errores y advertencias.
+«Ocultar» la pliega en una pestaña de 6 px en el borde (10 al señalarla) con el color de la sesión actual. El panel lateral de 312 px (clic derecho o F2) comparte fondo y borde, con radio 18. La ventana tiene tamaño fijo y se recorta a lo visible.
 
 ## Tipografía
 

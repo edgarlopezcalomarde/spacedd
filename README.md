@@ -56,7 +56,7 @@ En el overlay: escribe para buscar, ↑↓ elige, Intro abre, F2 renombra, Ctrl+
 
 ## Modo dock
 
-En **Ajustes → General → Modo de uso** eliges entre el panel completo y el **dock lateral**: una columna a la derecha con el dibujo de cada sesión. Alt+Shift+Espacio la muestra y la oculta.
+En **Ajustes → General → Modo de uso** eliges entre el panel completo y el **dock lateral**: una columna a la derecha con el dibujo de cada sesión y su nombre al pasar por encima. Alt+Shift+Espacio la muestra y la cierra; el botón **Ocultar** la pliega en una pestaña en el borde (clic en ella, o el mismo atajo, para desplegarla). Plegada sigue abierta; ciérrala con el atajo o Esc para liberar su memoria.
 
 - Clic en una sesión para entrar; «Escritorio» para salir. El cambio es inmediato.
 - **Nueva**: guarda lo que tienes abierto o empieza una vacía.

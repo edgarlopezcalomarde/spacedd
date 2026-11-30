@@ -129,6 +129,9 @@ struct Overlay {
     images: mark::Images,
     /// Imagen que se está eligiendo para una sesión.
     picking: Option<(u64, mark::Use, Receiver<Option<String>>)>,
+    /// Dock plegado en una pestaña, y el último nombre mostrado junto a él.
+    collapsed: bool,
+    tip: Option<dock::Tip>,
     /// Zonas a las que está recortada la ventana (modo dock), en píxeles.
     region: Vec<[i32; 4]>,
     context: egui::Context,
@@ -321,6 +324,8 @@ impl Overlay {
             panel: None,
             images: mark::Images::default(),
             picking: None,
+            collapsed: false,
+            tip: None,
             region: Vec::new(),
             context: ctx.clone(),
         };
@@ -1078,7 +1083,13 @@ impl Overlay {
     fn advance(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.done {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.close();
+            // Plegado, el atajo lo despliega en vez de cerrarlo.
+            if self.collapsed && self.docked() {
+                self.collapsed = false;
+                self.entry = 0.0;
+            } else {
+                self.close();
+            }
         }
         // Con tope por fotograma: uno lento (el primero, sobre todo) no se salta la animación.
         let step = ctx.input(|i| i.stable_dt).min(1.0 / 45.0);

@@ -27,7 +27,7 @@ const PALETTE: [(&str, &str); 8] = [
 ];
 /// Todos los colores de la paleta son claros: encima va tinta oscura.
 const INK: Color32 = Color32::from_rgb(0x10, 0x12, 0x14);
-const PLAIN: &str = "liso";
+pub const PLAIN: &str = "liso";
 /// Lado en píxeles de las imágenes ya recortadas.
 const SIDE: u32 = 96;
 
@@ -193,8 +193,20 @@ fn corner(rect: Rect) -> CornerRadius {
     CornerRadius::same((rect.width() * 0.28) as u8)
 }
 
+/// Dibuja el icono `key` ocupando `area`. `false` si no es el nombre de ninguno.
+pub fn symbol(painter: &egui::Painter, area: Rect, key: &str, color: Color32) -> bool {
+    let icon = ICONS.iter().find(|i| i.0 == key);
+    if let Some(icon) = icon {
+        draw(painter, area, icon.2, color);
+    }
+    icon.is_some()
+}
+
 fn strokes(painter: &egui::Painter, rect: Rect, parts: &[Part], color: Color32) {
-    let area = rect.shrink(rect.width() * 0.2);
+    draw(painter, rect.shrink(rect.width() * 0.2), parts, color);
+}
+
+fn draw(painter: &egui::Painter, area: Rect, parts: &[Part], color: Color32) {
     let unit = area.width() / 24.0;
     let at = |p: [f32; 2]| area.min + vec2(p[0], p[1]) * unit;
     let stroke = Stroke::new((unit * 1.8).max(1.2), color);
