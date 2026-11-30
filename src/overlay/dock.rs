@@ -259,6 +259,8 @@ impl Overlay {
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(&mut child, |ui| {
                     ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                    // Los anillos de foco sobresalen del contenido: sin este margen se cortan.
+                    ui.set_clip_rect(ui.clip_rect().expand(4.0));
                     match content {
                         Some(Panel::Edit(key)) => self.edit_panel(ui, key),
                         Some(Panel::Add) => self.add_panel(ui),

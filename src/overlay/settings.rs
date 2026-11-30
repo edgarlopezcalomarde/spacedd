@@ -128,14 +128,9 @@ impl Overlay {
             });
 
         let mut bar = ui.new_child(UiBuilder::new().max_rect(footer).layout(Layout::right_to_left(Align::Center)));
-        let label = if self.current().is_some() {
-            "Guardar sesión"
-        } else {
-            "Guardar como sesión"
-        };
         let idle = self.saving.is_none() && self.running;
         bar.add_enabled_ui(idle, |ui| {
-            if widgets::pill(ui, label, Pill::Primary, 40.0, false).clicked() {
+            if widgets::pill(ui, "Guardar", Pill::Primary, 40.0, false).clicked() {
                 request = Some(Request::SaveCurrent);
             }
         });
