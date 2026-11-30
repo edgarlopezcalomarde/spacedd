@@ -27,25 +27,41 @@ pub fn regular(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
 }
 
-pub fn install(ctx: &egui::Context) {
+/// Fuentes de Windows, en el orden en que se buscan los caracteres que falten en la anterior.
+const FONT_FILES: [(&str, &str); 5] = [
+    ("segoe", "segoeui.ttf"),
+    ("segoe-semibold", "seguisb.ttf"),
+    ("mono", "consola.ttf"),
+    ("symbols", "seguisym.ttf"),
+    ("arial", "arial.ttf"),
+];
+
+fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let windows = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
-    for (name, file) in [("segoe", "segoeui.ttf"), ("segoe-semibold", "seguisb.ttf")] {
+    for (name, file) in FONT_FILES {
         if let Ok(bytes) = std::fs::read(format!(r"{windows}\Fonts\{file}")) {
             fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
         }
     }
-    let fallback = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    let chain = |first: &str| {
-        let mut list = fallback.clone();
-        if fonts.font_data.contains_key(first) {
-            list.insert(0, first.to_owned());
-        }
-        list
-    };
-    let (regular_chain, semibold_chain) = (chain("segoe"), chain("segoe-semibold"));
-    fonts.families.insert(FontFamily::Proportional, regular_chain);
-    fonts.families.insert(FontFamily::Name(SEMIBOLD.into()), semibold_chain);
+    for (family, first) in [
+        (FontFamily::Proportional, "segoe"),
+        (FontFamily::Name(SEMIBOLD.into()), "segoe-semibold"),
+        (FontFamily::Monospace, "mono"),
+    ] {
+        let chain = [first, "segoe", "symbols", "arial"]
+            .into_iter()
+            .filter(|name| fonts.font_data.contains_key(*name))
+            .map(str::to_owned);
+        let mut names: Vec<String> = chain.collect();
+        names.dedup();
+        fonts.families.insert(family, names);
+    }
+    fonts
+}
+
+pub fn install(ctx: &egui::Context) {
+    let fonts = fonts();
     ctx.set_fonts(fonts);
 
     ctx.set_theme(egui::Theme::Dark);
@@ -191,4 +207,27 @@ pub fn status(ui: &mut egui::Ui, color: Color32, filled: bool, text: &str) {
         ui.painter().circle_stroke(rect.center(), 4.0, Stroke::new(1.8, color));
     }
     ui.add(egui::Label::new(egui::RichText::new(text).color(color)).truncate());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Sin fuentes incluidas, una familia vacía cerraría la interfaz al dibujar.
+    #[test]
+    fn every_font_family_has_windows_fonts() {
+        let fonts = fonts();
+        assert_eq!(fonts.font_data.len(), FONT_FILES.len());
+        for family in [
+            FontFamily::Proportional,
+            FontFamily::Monospace,
+            FontFamily::Name(SEMIBOLD.into()),
+        ] {
+            let names = &fonts.families[&family];
+            assert!(
+                !names.is_empty() && names.iter().all(|n| fonts.font_data.contains_key(n)),
+                "{family:?}"
+            );
+        }
+    }
 }

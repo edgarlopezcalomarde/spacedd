@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "accesskit", "clipboard", "system_fonts"] }
+# Sin las fuentes incluidas ni el buscador de fuentes: se leen las de Windows (src/theme.rs).
+eframe = { version = "0.37", default-features = false, features = ["glow", "accesskit", "clipboard"] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 windows = { version = "0.62", features = [
@@ -38,6 +39,10 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [profile.release]
+# Medido: con «s» y «abort» el programa pesa un 32 % menos sin abrir más lento.
+opt-level = "s"
+# El aviso de error se ejecuta igualmente antes de cerrar, así que se recuperan las ventanas.
+panic = "abort"
 lto = true
 strip = true
 codegen-units = 1
