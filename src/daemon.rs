@@ -191,6 +191,7 @@ impl Daemon {
     }
 
     fn save(&mut self) {
+        self.model.note_live();
         let Ok(text) = toml::to_string(&self.model) else { return };
         if text != self.saved {
             match config::write_atomic(&state_path(), &text) {
@@ -785,6 +786,8 @@ impl Daemon {
     /// Recupera el estado anterior y lo concilia con las ventanas actuales.
     fn start(&mut self) {
         self.model = load_state().unwrap_or_default();
+        // Lo que desapareciera con spacedd parado no cuenta como cerrado por ti.
+        self.model.live.clear();
         // Se parte de cero: lo que quedara congelado de antes se despierta.
         thaw_all(&mut self.model);
         self.check_monitors();

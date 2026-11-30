@@ -2,7 +2,7 @@
 //! ventanas ya están ocultas, así que el cambio es inmediato y no se ve pasar nada.
 
 use crate::capture::Capturer;
-use crate::config::SavedWindow;
+use crate::config::{SavedWindow, Scene};
 use crate::model::{Model, Space};
 use crate::win::{self, wide};
 use crate::{config, daemon};
@@ -34,6 +34,13 @@ fn keep_missing(saved: &[SavedWindow], mut read: Vec<SavedWindow>) -> Vec<SavedW
     read
 }
 
+/// ¿Se puede dar por vacía una sesión sin ventanas? Solo si estuvo abierta entera: las
+/// has cerrado tú. Una hecha a mano (apps y direcciones) se deja como está.
+fn closed_by_user(model: &Model, scene: &Scene) -> bool {
+    let name = &scene.name;
+    model.live.contains(name) && !model.incomplete.contains(name) && !scene.windows.is_empty()
+}
+
 pub fn run(name: &str) -> Result<(), String> {
     let mutex = wide(&win::instance(r"Local\spacedd-autosave"));
     unsafe {
@@ -57,17 +64,18 @@ pub fn run(name: &str) -> Result<(), String> {
         daemon::send(&format!("notice «{name}» no se ha guardado. {warnings}"));
         return Err(warnings);
     }
-    // Sin ventanas se conserva lo que hubiera guardado.
-    if snapshot.windows.is_empty() {
-        return Ok(());
-    }
     // Se lee justo antes de escribir, para no pisar cambios hechos mientras tanto.
     let mut config = config::load()?;
     let Some(scene) = config.scenes.iter_mut().find(|s| s.name == name) else {
         return Ok(());
     };
+    let state = daemon::load_state().unwrap_or_default();
+    // Si no se ha podido leer ninguna, se conserva lo guardado salvo que ya no existan.
+    if snapshot.windows.is_empty() && !(hwnds.is_empty() && closed_by_user(&state, scene)) {
+        return Ok(());
+    }
     let mut windows: Vec<SavedWindow> = snapshot.windows.into_iter().map(|l| l.window).collect();
-    if daemon::load_state().is_some_and(|s| s.incomplete.iter().any(|n| n == name)) {
+    if state.incomplete.iter().any(|n| n == name) {
         // Una sesión hecha a mano (apps y direcciones) se deja como está.
         if scene.windows.is_empty() && !(scene.apps.is_empty() && scene.urls.is_empty()) {
             return Ok(());
@@ -97,6 +105,24 @@ mod tests {
         // Lo leído manda; de lo guardado se añaden la segunda terminal y el navegador.
         assert_eq!(places, [9, 4, 2, 3]);
         assert_eq!(keep_missing(&[], vec![window("web", 1)]).len(), 1);
+    }
+
+    #[test]
+    fn empties_only_what_you_closed() {
+        let mut scene = Scene {
+            name: "a".into(),
+            windows: vec![SavedWindow::default()],
+            ..Scene::default()
+        };
+        let mut model = Model::default();
+        assert!(!closed_by_user(&model, &scene), "tras reiniciar el equipo se conserva");
+        model.live.push("a".into());
+        assert!(closed_by_user(&model, &scene));
+        model.set_incomplete("a", true);
+        assert!(!closed_by_user(&model, &scene), "algo no llegó a abrirse");
+        model.set_incomplete("a", false);
+        scene.windows.clear();
+        assert!(!closed_by_user(&model, &scene), "una hecha a mano no se toca");
     }
 
     #[test]

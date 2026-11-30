@@ -64,7 +64,7 @@ En **Ajustes → General** eliges entre el panel completo y el **dock lateral** 
 
 Si al abrirla no llegó a aparecer alguna ventana, se guarda igualmente y las que falten se conservan hasta que pulses **Guardar ahora** o se abra entera.
 
-No se guarda sola si tiene «Cerrar sus ventanas al salir», si no quedan ventanas, si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».
+Si cierras todas sus ventanas y sales, se guarda vacía y no vuelve a abrirlas. No se guarda sola si tiene «Cerrar sus ventanas al salir», si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».
 
 ## Ajustes
 

@@ -85,6 +85,9 @@ pub struct Model {
     /// Sesiones cuyas ventanas no llegaron a abrirse todas: al guardarlas solas se
     /// conservan las que falten.
     pub incomplete: Vec<String>,
+    /// Sesiones que han tenido ventanas desde que arrancó spacedd: si se quedan sin
+    /// ninguna, es que se han cerrado.
+    pub live: Vec<String>,
     /// Los iconos del escritorio los ha ocultado spacedd.
     pub icons_hidden: bool,
     /// Procesos congelados: (número, momento de arranque).
@@ -115,8 +118,21 @@ impl Model {
         }
     }
 
+    /// Anota las sesiones abiertas. Una ventana llevada a mano no abre la suya.
+    pub fn note_live(&mut self) {
+        for w in &self.windows {
+            if let Space::Scene(name) = &w.space
+                && !w.assigned
+                && !self.live.contains(name)
+            {
+                self.live.push(name.clone());
+            }
+        }
+    }
+
     pub fn apply_config(&mut self, config: &Config) {
         self.incomplete.retain(|n| config.scenes.iter().any(|s| &s.name == n));
+        self.live.retain(|n| config.scenes.iter().any(|s| &s.name == n));
         if self
             .scene
             .as_ref()
@@ -264,7 +280,8 @@ impl Model {
     }
 
     pub fn rename_scene(&mut self, old: &str, new: &str) {
-        self.incomplete.iter_mut().filter(|n| *n == old).for_each(|n| *n = new.into());
+        let names = self.incomplete.iter_mut().chain(&mut self.live);
+        names.filter(|n| *n == old).for_each(|n| *n = new.into());
         for w in &mut self.windows {
             if w.space == Space::Scene(old.into()) {
                 w.space = Space::Scene(new.into());
@@ -402,6 +419,22 @@ mod tests {
         assert!(!m.needs_launch("a"));
         assert!(m.assign(10, None));
         assert_eq!(m.window(10).unwrap().space, Space::Desktop);
+    }
+
+    #[test]
+    fn remembers_which_sessions_were_open() {
+        let mut m = model();
+        m.assign(10, Some("a"));
+        m.note_live();
+        assert!(m.live.is_empty(), "llevar una ventana a mano no abre la sesión");
+        m.enter_scene("a", None);
+        m.settle("a");
+        m.note_live();
+        m.remove(10);
+        m.note_live();
+        assert_eq!(m.live, ["a"], "sigue anotada al quedarse sin ventanas");
+        m.rename_scene("a", "b");
+        assert_eq!(m.live, ["b"]);
     }
 
     #[test]
