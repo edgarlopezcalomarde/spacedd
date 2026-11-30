@@ -25,8 +25,10 @@ use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const NOTICE: Duration = Duration::from_secs(4);
-const FADE_IN: f32 = 0.24;
-const FADE_OUT: f32 = 0.18;
+const FADE_IN: f32 = 0.3;
+const FADE_OUT: f32 = 0.24;
+/// Plegar y desplegar el dock, y pasar el resalte de una sesión a otra.
+const MORPH: f32 = 0.34;
 /// Cambios dentro de la interfaz: panel del dock y sesión señalada.
 const SWAP: f32 = 0.2;
 const HEADER: f32 = 60.0;
@@ -1086,13 +1088,12 @@ impl Overlay {
             // Plegado, el atajo lo despliega en vez de cerrarlo.
             if self.collapsed && self.docked() {
                 self.collapsed = false;
-                self.entry = 0.0;
             } else {
                 self.close();
             }
         }
-        // Con tope por fotograma: uno lento (el primero, sobre todo) no se salta la animación.
-        let step = ctx.input(|i| i.stable_dt).min(1.0 / 45.0);
+        // Con tope por fotograma: uno lento no se salta parte de la animación.
+        let step = ctx.input(|i| i.stable_dt).min(1.0 / 50.0);
         self.entry += step;
         self.view_age += step;
         // El indicador de guardado gira.
@@ -1128,7 +1129,7 @@ impl Overlay {
                 t
             }
             (None, Some((age, _))) => out(age),
-            (None, None) => ease(self.progress(self.entry, FADE_IN)),
+            (None, None) => ease_in_out(self.progress(self.entry, FADE_IN)),
         };
         let entering = self.progress(self.entry.min(self.view_age), FADE_IN) < 1.0;
         if entering || self.closing.is_some() || self.leaving.is_some() {
@@ -1156,7 +1157,8 @@ impl eframe::App for Overlay {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // La ventana se coloca cuando ya existe; hasta entonces es transparente.
-        let first = self.frames < 2;
+        // Los primeros fotogramas son los lentos: se preparan antes de empezar a mostrarse.
+        let first = self.frames < 4;
         if first {
             self.frames += 1;
             ctx.request_repaint();

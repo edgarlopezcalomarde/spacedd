@@ -1,7 +1,7 @@
 //! Ajustes: espacios numerados, ventanas abiertas y atajos.
 
 use super::{Overlay, Settings};
-use crate::config::{Mode, Workspace};
+use crate::config::{DockSize, Mode, Workspace};
 use crate::daemon;
 use crate::model::Space;
 use crate::theme;
@@ -151,6 +151,20 @@ impl Overlay {
         ] {
             ui.radio_value(&mut self.config.mode, mode, label);
             ui.label(RichText::new(help).color(theme::MUTED));
+        }
+        if self.config.mode == Mode::Dock {
+            ui.add_space(4.0);
+            heading(ui, "Tamaño del dock");
+            ui.horizontal(|ui| {
+                for (size, label) in [
+                    (DockSize::Mini, "Mini"),
+                    (DockSize::Pequeno, "Pequeño"),
+                    (DockSize::Mediano, "Mediano"),
+                    (DockSize::Grande, "Grande"),
+                ] {
+                    ui.selectable_value(&mut self.config.dock_size, size, label);
+                }
+            });
         }
         ui.separator();
         heading(ui, "Atajos");

@@ -2,7 +2,7 @@
 //! por encima y un panel a su lado para editar, crear o ver avisos. «Ocultar» la pliega en
 //! una pestaña.
 
-use super::{Overlay, Panel, Request, SaveTarget, Settings, ease, mark, new_name_id, session_name_id};
+use super::{MORPH, Overlay, Panel, Request, SaveTarget, Settings, ease, ease_in_out, mark, new_name_id, session_name_id};
 use crate::config::{Scene, parse_color};
 use crate::theme;
 use eframe::egui::{
@@ -10,7 +10,7 @@ use eframe::egui::{
     pos2, vec2,
 };
 
-// Medidas y colores del diseño «mix».
+// Medidas (a tamaño «Grande») y colores del diseño «mix».
 const BG: Color32 = Color32::from_rgb(0x14, 0x16, 0x1b);
 const LINE: Color32 = Color32::from_rgb(0x2a, 0x2e, 0x36);
 const BUTTON: Color32 = Color32::from_rgb(0x1e, 0x21, 0x28);
@@ -33,8 +33,8 @@ const MARGIN: f32 = 20.0;
 const PANEL: f32 = 312.0;
 /// «Nueva», «Ajustes» y «Ocultar».
 const ACTIONS: f32 = ITEM * 3.0 + SPACE * 2.0;
-/// Alto sin sesiones ni la separación que sigue a cada una.
-const FIXED: f32 = PAD * 2.0 + ITEM + SPACE * 3.0 + 2.0 + ACTIONS;
+/// Alto sin sesiones ni la separación que sigue a cada una, aparte de las dos líneas.
+const FIXED: f32 = PAD * 2.0 + ITEM + SPACE * 3.0 + ACTIONS;
 /// Ancho de la ventana, quepa o no el panel: así no cambia de tamaño.
 pub(super) const WIDTH: f32 = EDGE + PILL + SPACE + PANEL + MARGIN;
 
@@ -69,47 +69,67 @@ fn mix(base: Color32, color: Color32, amount: f32) -> Color32 {
     )
 }
 
-/// Más claro, como al pasar por encima.
-fn lift(color: Color32) -> Color32 {
-    let channel = |c: u8| (f32::from(c) * 1.18).min(255.0) as u8;
+/// Más claro, como al pasar por encima; `amount` va de 0 a 1.
+fn lift(color: Color32, amount: f32) -> Color32 {
+    let channel = |c: u8| (f32::from(c) * (1.0 + 0.18 * amount)).min(255.0) as u8;
     Color32::from_rgb(channel(color.r()), channel(color.g()), channel(color.b()))
 }
 
+/// Cómo se dibuja una casilla en este fotograma.
+#[derive(Clone, Copy)]
+struct Look {
+    center: Pos2,
+    radius: f32,
+    /// De 0 a 1: cuánto está señalada y cuánto es ya la actual.
+    hover: f32,
+    selected: f32,
+}
+
 /// Lo que comparten las casillas: nombre accesible, brillo y encogido, anillo de la actual
-/// y aviso de cuál está señalada. Devuelve el centro, el radio y el relleno ya ajustados.
+/// y aviso de cuál está señalada. `k` es la proporción del dock.
+#[allow(clippy::too_many_arguments)]
 fn tile(
     ui: &egui::Ui,
     response: &Response,
     name: &str,
     current: bool,
     ring: Color32,
-    fill: Color32,
+    k: f32,
+    morph: f32,
     tip: &mut Option<Tip>,
-) -> (Pos2, f32, Color32) {
+) -> Look {
     response.widget_info(|| {
         let state = if current { ", sesión actual" } else { "" };
         egui::WidgetInfo::selected(egui::Role::Button, true, current, format!("{name}{state}"))
     });
     let center = response.rect.center();
-    let scale = if response.is_pointer_button_down_on() { 0.95 } else { 1.0 };
-    let radius = ITEM / 2.0 * scale;
+    let ctx = ui.ctx();
+    let pressed = ctx.animate_bool(response.id.with("pressed"), response.is_pointer_button_down_on());
+    let radius = ITEM * k / 2.0 * (1.0 - 0.05 * pressed);
     let pointed = response.hovered() || response.has_focus();
     if pointed {
         *tip = Some((name.to_owned(), center.y));
     }
-    // El anillo se cierra sobre la nueva sesión y se abre en la anterior.
-    let selected = ease(ui.ctx().animate_bool(response.id.with("current"), current));
+    let hover = ctx.animate_bool(response.id.with("hover"), pointed);
+    // El resalte pasa poco a poco de la sesión anterior a la nueva.
+    let selected = ease_in_out(ctx.animate_bool_with_time(response.id.with("current"), current, morph));
+    let outline = ITEM * k / 2.0 + 3.0;
     if selected > 0.0 {
-        let out = ITEM / 2.0 + 3.0 + (1.0 - selected) * 4.0;
+        let out = outline + (1.0 - selected) * 4.0 * k;
         ui.painter()
             .circle_stroke(center, out, Stroke::new(2.0, ring.gamma_multiply(selected)));
     } else if response.has_focus() {
-        ui.painter().circle_stroke(center, ITEM / 2.0 + 4.0, Stroke::new(2.0, BRIGHT));
+        ui.painter().circle_stroke(center, outline + 1.0, Stroke::new(2.0, BRIGHT));
     }
     if response.gained_focus() {
         response.scroll_to_me(None);
     }
-    (center, radius, if pointed { lift(fill) } else { fill })
+    Look {
+        center,
+        radius,
+        hover,
+        selected,
+    }
 }
 
 /// Dibujo de trazos sobre una rejilla de 24, de `size` de lado.
@@ -124,8 +144,8 @@ fn glyph(painter: &egui::Painter, center: Pos2, size: f32, width: f32, color: Co
     }
 }
 
-fn paint_desktop(painter: &egui::Painter, center: Pos2) {
-    let unit = 22.0 / 24.0;
+fn paint_desktop(painter: &egui::Painter, center: Pos2, k: f32) {
+    let unit = 22.0 * k / 24.0;
     let screen = Rect::from_min_max(center + vec2(-9.0, -8.0) * unit, center + vec2(9.0, 4.0) * unit);
     painter.rect_stroke(
         screen,
@@ -134,51 +154,52 @@ fn paint_desktop(painter: &egui::Painter, center: Pos2) {
         StrokeKind::Middle,
     );
     let stand: &[&[[f32; 2]]] = &[&[[8., 20.], [16., 20.]], &[[12., 16.], [12., 20.]]];
-    glyph(painter, center, 22.0, 1.8, BRIGHT, stand);
+    glyph(painter, center, 22.0 * k, 1.8, BRIGHT, stand);
 }
 
 /// Marca redonda de una sesión: su color apagado, o vivo si es la actual.
-fn session_mark(
-    painter: &egui::Painter,
-    center: Pos2,
-    radius: f32,
-    hovered: bool,
-    current: bool,
-    scene: &Scene,
-    images: &mut mark::Images,
-) {
+fn session_mark(painter: &egui::Painter, look: Look, k: f32, scene: &Scene, images: &mut mark::Images) {
+    let Look {
+        center,
+        radius,
+        hover,
+        selected,
+    } = look;
     let area = Rect::from_center_size(center, Vec2::splat(radius * 2.0));
     if let Some(texture) = images.get(painter.ctx(), &scene.image) {
-        let shade = Color32::from_gray(if current || hovered { 255 } else { 170 });
+        let light = 170.0 + 85.0 * hover.max(selected);
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         let corner = CornerRadius::same(radius as u8);
+        let shade = Color32::from_gray(light as u8);
         painter.add(egui::epaint::RectShape::filled(area, corner, shade).with_texture(texture, uv));
         return;
     }
     let color = parse_color(&scene.color).map_or(SLATE, |[r, g, b]| Color32::from_rgb(r, g, b));
-    let fill = if current { color } else { mix(BG, color, 0.22) };
-    let ink = if current { INK } else { color };
-    painter.circle_filled(center, radius, if hovered { lift(fill) } else { fill });
+    let fill = mix(mix(BG, color, 0.22), color, selected);
+    let ink = mix(color, INK, selected);
+    painter.circle_filled(center, radius, lift(fill, hover));
     if scene.icon == mark::PLAIN {
-        if !current {
-            painter.circle_filled(center, 7.0, color);
-        }
-    } else if !mark::symbol(painter, Rect::from_center_size(center, Vec2::splat(22.0)), &scene.icon, ink)
-        && let Some(initial) = scene.name.trim().chars().next()
+        painter.circle_filled(center, 7.0 * k, color.gamma_multiply(1.0 - selected));
+    } else if !mark::symbol(
+        painter,
+        Rect::from_center_size(center, Vec2::splat(22.0 * k)),
+        &scene.icon,
+        ink,
+    ) && let Some(initial) = scene.name.trim().chars().next()
     {
         painter.text(
             center,
             egui::Align2::CENTER_CENTER,
             initial.to_uppercase(),
-            theme::semibold(17.0),
+            theme::semibold(17.0 * k),
             ink,
         );
     }
 }
 
 /// Arco que gira en la esquina de una casilla mientras se leen las ventanas.
-fn saving_badge(painter: &egui::Painter, tile: Pos2, time: f64) {
-    let center = tile + vec2(15.0, 15.0);
+fn saving_badge(painter: &egui::Painter, tile: Pos2, k: f32, time: f64) {
+    let center = tile + vec2(15.0, 15.0) * k;
     painter.circle_filled(center, 9.0, BG);
     let start = (time * 7.0) as f32;
     let arc = (0..=14).map(|i| center + Vec2::angled(start + i as f32 * 0.33) * 5.0);
@@ -188,7 +209,8 @@ fn saving_badge(painter: &egui::Painter, tile: Pos2, time: f64) {
 impl Overlay {
     /// Alto de la píldora según cuántas sesiones hay.
     fn dock_height(&self) -> f32 {
-        FIXED + (ITEM + SPACE) * self.config.scenes.len() as f32
+        let sessions = (ITEM + SPACE) * self.config.scenes.len() as f32;
+        (FIXED + sessions) * self.config.dock_size.scale() + 2.0
     }
 
     /// Alto del panel lateral, si toca mostrarlo.
@@ -207,27 +229,40 @@ impl Overlay {
             self.collapsed = false;
         }
         let mut request = self.keyboard(ui.ctx());
-        if self.collapsed {
-            return (request, vec![self.tab(ui, t)]);
+        // De 0 (desplegado) a 1 (plegado): la píldora sale mientras entra la pestaña.
+        let morph = if self.config.animations { MORPH } else { 0.0 };
+        let fold = ui
+            .ctx()
+            .animate_bool_with_time(Id::unique("dock-fold"), self.collapsed, morph);
+        let fold = ease_in_out(fold);
+        let mut areas = Vec::new();
+        if fold > 0.0 {
+            areas.push(self.tab(ui, t * fold));
         }
+        if fold >= 1.0 {
+            return (request, areas);
+        }
+        let k = self.config.dock_size.scale();
         let screen = ui.max_rect();
         let room = screen.height() - MARGIN * 2.0;
         // Entra y sale deslizándose desde el borde.
-        let slide = vec2((1.0 - t) * 48.0, 0.0);
+        let slide = vec2((1.0 - t) * 24.0 + fold * (PILL * k + EDGE), 0.0);
         // Posición en reposo: el recorte se calcula con ella para no cambiar al animar.
         let column = |right: f32, width: f32, height: f32| {
             let size = vec2(width, height.min(room));
             Rect::from_min_size(pos2(right - width, screen.center().y - size.y / 2.0), size)
         };
-        ui.set_opacity(t);
+        ui.set_opacity(t * (1.0 - fold));
 
-        let rest = column(screen.right() - EDGE, PILL, self.dock_height());
+        let rest = column(screen.right() - EDGE, PILL * k, self.dock_height());
         let pill = rest.translate(slide);
-        card(ui, pill, (PILL / 2.0) as u8);
+        card(ui, pill, (PILL * k / 2.0) as u8);
         let visible = |card: Rect| card.expand(MARGIN).intersect(screen);
-        let mut areas = vec![visible(rest)];
+        areas.push(visible(rest));
         let mut tip = None;
-        request = self.dock_column(ui, pill, &mut tip).or(request);
+        let from_column = self.dock_column(ui, pill, &mut tip);
+        // Lo que se está plegando ya no manda.
+        request = from_column.filter(|_| !self.collapsed).or(request);
 
         let wanted = self.panel_height().map(|height| (self.panel, height));
         if wanted.is_some() {
@@ -242,9 +277,10 @@ impl Overlay {
             areas.push(visible(at));
             // Entra desde el dock.
             let panel = at.translate(slide + vec2((1.0 - enter) * 18.0, 0.0));
+            let strength = enter * (1.0 - fold);
             let inner = panel.shrink(14.0);
             let mut child = ui.new_child(UiBuilder::new().max_rect(inner).layout(Layout::top_down(egui::Align::Min)));
-            child.multiply_opacity(enter);
+            child.set_opacity(t * strength);
             child.set_clip_rect(panel.expand(MARGIN));
             card(&child, panel, 18);
             child.set_clip_rect(panel);
@@ -263,7 +299,7 @@ impl Overlay {
             request = request.or(from_panel.filter(|_| wanted.is_some()));
         }
         // El panel ocupa el sitio del nombre.
-        if wanted.is_some() {
+        if wanted.is_some() || self.collapsed {
             tip = None;
         }
         areas.extend(self.tooltip(ui, rest.left(), tip));
@@ -294,7 +330,7 @@ impl Overlay {
     }
 
     /// Dock plegado: una pestaña en el borde con el color de la sesión actual.
-    fn tab(&mut self, ui: &mut egui::Ui, t: f32) -> Rect {
+    fn tab(&mut self, ui: &mut egui::Ui, shown: f32) -> Rect {
         let screen = ui.max_rect();
         let hit = Rect::from_min_max(
             pos2(screen.right() - 16.0, screen.center().y - 48.0),
@@ -324,9 +360,10 @@ impl Overlay {
             ne: 0,
             se: 0,
         };
-        ui.set_opacity(t);
-        ui.painter().rect(
-            bar.translate(vec2((1.0 - t) * width, 0.0)),
+        let mut painter = ui.painter().clone();
+        painter.set_opacity(shown);
+        painter.rect(
+            bar.translate(vec2((1.0 - shown) * width, 0.0)),
             radius,
             color.unwrap_or(BG),
             line,
@@ -334,7 +371,6 @@ impl Overlay {
         );
         if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.collapsed = false;
-            self.entry = 0.0;
         }
         hit
     }
@@ -342,9 +378,12 @@ impl Overlay {
     fn dock_column(&mut self, ui: &mut egui::Ui, pill: Rect, tip: &mut Option<Tip>) -> Option<Request> {
         let mut request = None;
         let current = self.current().map(|s| s.key);
-        let square = |top: f32| Rect::from_min_size(pos2(pill.center().x - ITEM / 2.0, top), Vec2::splat(ITEM));
+        let k = self.config.dock_size.scale();
+        let morph = if self.config.animations { MORPH } else { 0.0 };
+        let (item, space, pad) = (ITEM * k, SPACE * k, PAD * k);
+        let square = |top: f32| Rect::from_min_size(pos2(pill.center().x - item / 2.0, top), Vec2::splat(item));
         let divider = |ui: &egui::Ui, y: f32| {
-            let half = vec2(12.0, 0.0);
+            let half = vec2(12.0 * k, 0.0);
             let middle = pos2(pill.center().x, y + 0.5);
             ui.painter()
                 .line_segment([middle - half, middle + half], Stroke::new(1.0, LINE));
@@ -353,27 +392,30 @@ impl Overlay {
             ui.interact(square(top), Id::unique(id), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
         };
-        let mut y = pill.top() + PAD;
+        // Casilla de botón: fondo que se aclara al señalarla.
+        let face = |ui: &egui::Ui, look: Look, fill: Color32| {
+            ui.painter().circle_filled(look.center, look.radius, lift(fill, look.hover));
+        };
+        let mut y = pill.top() + pad;
 
         let desktop = button(ui, y, "dock-desktop");
         let on = self.state.scene.is_none();
-        let fill = if on { DESKTOP_ON } else { BUTTON };
-        let (center, radius, fill) = tile(ui, &desktop, "Escritorio", on, BRIGHT, fill, tip);
-        ui.painter().circle_filled(center, radius, fill);
-        paint_desktop(ui.painter(), center);
+        let look = tile(ui, &desktop, "Escritorio", on, BRIGHT, k, morph, tip);
+        face(ui, look, mix(BUTTON, DESKTOP_ON, look.selected));
+        paint_desktop(ui.painter(), look.center, k);
         if desktop.clicked() {
             request = Some(Request::Leave);
         }
-        y += ITEM + SPACE;
+        y += item + space;
         divider(ui, y);
-        y += 1.0 + SPACE;
+        y += 1.0 + space;
 
         let mut toggle = None;
         let count = self.config.scenes.len() as f32;
         if count > 0.0 {
-            let wanted = count * (ITEM + SPACE) - SPACE;
-            let room = pill.bottom() - PAD - ACTIONS - SPACE * 2.0 - 1.0 - y;
-            let height = wanted.min(room.max(ITEM));
+            let wanted = count * (item + space) - space;
+            let room = pill.bottom() - pad - ACTIONS * k - space * 2.0 - 1.0 - y;
+            let height = wanted.min(room.max(item));
             // Con margen arriba y abajo para que el anillo no se recorte.
             let list = Rect::from_min_max(pos2(pill.left() + 1.0, y - 5.0), pos2(pill.right() - 1.0, y + height + 5.0));
             let mut child = ui.new_child(UiBuilder::new().max_rect(list).layout(Layout::top_down(egui::Align::Center)));
@@ -388,20 +430,19 @@ impl Overlay {
                     for (i, scene) in self.config.scenes.iter().enumerate() {
                         let key = scene.key;
                         if i > 0 {
-                            ui.add_space(SPACE);
+                            ui.add_space(space);
                         }
-                        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), ITEM), Sense::hover());
-                        let at = Rect::from_center_size(row.center(), Vec2::splat(ITEM));
+                        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), item), Sense::hover());
+                        let at = Rect::from_center_size(row.center(), Vec2::splat(item));
                         let response = ui
                             .interact(at, Id::unique(("dock-session", key)), Sense::click())
                             .on_hover_cursor(egui::CursorIcon::PointingHand);
                         let on = current == Some(key);
                         let ring = parse_color(&scene.color).map_or(SLATE, |[r, g, b]| Color32::from_rgb(r, g, b));
-                        let (center, radius, _) = tile(ui, &response, &scene.name, on, ring, BUTTON, tip);
-                        let hovered = response.hovered() || response.has_focus();
-                        session_mark(ui.painter(), center, radius, hovered, on, scene, &mut self.images);
-                        if matches!(self.saving, Some(SaveTarget::Existing(k)) if k == key) {
-                            saving_badge(ui.painter(), center, ui.input(|i| i.time));
+                        let look = tile(ui, &response, &scene.name, on, ring, k, morph, tip);
+                        session_mark(ui.painter(), look, k, scene, &mut self.images);
+                        if matches!(self.saving, Some(SaveTarget::Existing(s)) if s == key) {
+                            saving_badge(ui.painter(), look.center, k, ui.input(|i| i.time));
                             // También para quien usa un lector de pantalla.
                             let now = if on { ", sesión actual" } else { "" };
                             let label = format!("{}{now}, guardando", scene.name);
@@ -417,7 +458,7 @@ impl Overlay {
                     }
                     ui.add_space(5.0);
                 });
-            y += height + SPACE;
+            y += height + space;
         }
         if let Some(key) = toggle {
             let open = self.panel == Some(Panel::Edit(key));
@@ -429,14 +470,13 @@ impl Overlay {
 
         let adding = self.panel == Some(Panel::Add);
         let plus = button(ui, y, "dock-new");
-        let fill = if adding { DESKTOP_ON } else { BUTTON };
-        let (center, radius, fill) = tile(ui, &plus, "Nueva sesión", false, BRIGHT, fill, tip);
-        ui.painter().circle_filled(center, radius, fill);
+        let look = tile(ui, &plus, "Nueva sesión", false, BRIGHT, k, morph, tip);
+        face(ui, look, if adding { DESKTOP_ON } else { BUTTON });
         let cross: &[&[[f32; 2]]] = &[&[[12., 5.], [12., 19.]], &[[5., 12.], [19., 12.]]];
-        glyph(ui.painter(), center, 19.0, 2.0, GLYPH, cross);
+        glyph(ui.painter(), look.center, 19.0 * k, 2.0, GLYPH, cross);
         // Una sesión que aún se está creando no tiene casilla: gira en «Nueva».
         if matches!(self.saving, Some(SaveTarget::New(_))) {
-            saving_badge(ui.painter(), center, ui.input(|i| i.time));
+            saving_badge(ui.painter(), look.center, k, ui.input(|i| i.time));
         }
         if plus.clicked() {
             self.panel = (!adding).then_some(Panel::Add);
@@ -445,38 +485,37 @@ impl Overlay {
                 self.focus = Some(new_name_id());
             }
         }
-        y += ITEM + SPACE;
+        y += item + space;
 
         let settings = button(ui, y, "dock-settings");
-        let (center, radius, fill) = tile(ui, &settings, "Ajustes", false, BRIGHT, BUTTON, tip);
-        ui.painter().circle_filled(center, radius, fill);
+        let look = tile(ui, &settings, "Ajustes", false, BRIGHT, k, morph, tip);
+        face(ui, look, BUTTON);
         let rails: &[&[[f32; 2]]] = &[
             &[[4., 8.], [13., 8.]],
             &[[17., 8.], [20., 8.]],
             &[[4., 16.], [7., 16.]],
             &[[11., 16.], [20., 16.]],
         ];
-        glyph(ui.painter(), center, 19.0, 1.8, GLYPH, rails);
-        let unit = 19.0 / 24.0;
+        glyph(ui.painter(), look.center, 19.0 * k, 1.8, GLYPH, rails);
+        let unit = 19.0 * k / 24.0;
         for knob in [vec2(3.0, -4.0), vec2(-3.0, 4.0)] {
             ui.painter()
-                .circle_stroke(center + knob * unit, 2.0 * unit, Stroke::new(1.8 * unit, GLYPH));
+                .circle_stroke(look.center + knob * unit, 2.0 * unit, Stroke::new(1.8 * unit, GLYPH));
         }
         if settings.clicked() {
             self.panel = None;
             self.show_settings(Some(Settings::Hotkeys));
         }
-        y += ITEM + SPACE;
+        y += item + space;
 
         let hide = button(ui, y, "dock-hide");
-        let (center, radius, fill) = tile(ui, &hide, "Ocultar", false, BRIGHT, BUTTON, tip);
-        ui.painter().circle_filled(center, radius, fill);
+        let look = tile(ui, &hide, "Ocultar", false, BRIGHT, k, morph, tip);
+        face(ui, look, BUTTON);
         let chevron: &[&[[f32; 2]]] = &[&[[9., 6.], [15., 12.], [9., 18.]]];
-        glyph(ui.painter(), center, 19.0, 2.0, GLYPH, chevron);
+        glyph(ui.painter(), look.center, 19.0 * k, 2.0, GLYPH, chevron);
         if hide.clicked() {
             self.panel = None;
             self.collapsed = true;
-            self.entry = 0.0;
         }
         request
     }

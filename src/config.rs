@@ -17,12 +17,40 @@ pub struct Config {
     /// Transiciones de la interfaz, aunque Windows tenga las suyas desactivadas.
     #[serde(skip_serializing_if = "Clone::clone")]
     pub animations: bool,
+    #[serde(skip_serializing_if = "DockSize::is_default")]
+    pub dock_size: DockSize,
     pub hotkeys: Hotkeys,
     pub workspaces: Vec<Workspace>,
     pub scenes: Vec<Scene>,
 }
 
 /// Cómo se presenta la interfaz de sesiones.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DockSize {
+    Mini,
+    #[default]
+    Pequeno,
+    Mediano,
+    Grande,
+}
+
+impl DockSize {
+    /// Proporción respecto al diseño original.
+    pub fn scale(self) -> f32 {
+        match self {
+            DockSize::Mini => 0.6,
+            DockSize::Pequeno => 0.72,
+            DockSize::Mediano => 0.86,
+            DockSize::Grande => 1.0,
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == DockSize::default()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
@@ -177,6 +205,7 @@ impl Default for Config {
         Self {
             mode: Mode::default(),
             animations: true,
+            dock_size: DockSize::default(),
             hotkeys: Hotkeys::default(),
             workspaces: (1..=9)
                 .map(|id| Workspace {
@@ -468,6 +497,7 @@ mod tests {
         for key in [
             "mode =",
             "animations =",
+            "dock_size =",
             "color =",
             "icon =",
             "image =",
@@ -480,6 +510,8 @@ mod tests {
         }
         assert!(c.animations);
         c.animations = false;
+        assert_eq!(c.dock_size, DockSize::Pequeno);
+        c.dock_size = DockSize::Mini;
         c.mode = Mode::Dock;
         c.scenes[0].color = "#112233".into();
         c.scenes[0].keep = true;
