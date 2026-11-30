@@ -2,6 +2,7 @@
 
 use crate::config::{Config, Mode};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 pub const MAX_MONITORS: usize = 2;
 
@@ -66,6 +67,8 @@ pub struct Model {
     pub incomplete: Vec<String>,
     /// Los iconos del escritorio los ha ocultado spacedd.
     pub icons_hidden: bool,
+    /// Procesos congelados: (número, momento de arranque).
+    pub frozen: Vec<(u32, i64)>,
     pub scene: Option<ActiveScene>,
     pub wallpaper_before: Option<Wallpaper>,
     pub spaces: Vec<Slot>,
@@ -155,6 +158,24 @@ impl Model {
                 self.active[m] = first.id;
             }
         }
+    }
+
+    /// Procesos con ventanas, separados en (los que se pueden congelar, los que no). Solo se
+    /// congela el que tiene todas sus ventanas en sesiones que no se ven y lo permiten.
+    pub fn processes_by_use(&self, config: &Config) -> (HashSet<u32>, HashSet<u32>) {
+        let (mut idle, mut busy) = (HashSet::new(), HashSet::new());
+        for w in &self.windows {
+            let sleeps = !self.should_show(w)
+                && matches!(&w.space, Space::Scene(name)
+                    if config.scenes.iter().any(|s| &s.name == name && !s.keep_running));
+            if sleeps {
+                idle.insert(w.pid);
+            } else {
+                busy.insert(w.pid);
+            }
+        }
+        idle.retain(|pid| !busy.contains(pid));
+        (idle, busy)
     }
 
     pub fn window(&self, hwnd: isize) -> Option<&Window> {
@@ -516,11 +537,36 @@ mod tests {
     }
 
     #[test]
+    fn only_hidden_sessions_that_allow_it_can_sleep() {
+        let mut config = Config::default();
+        config.scenes.push(config.scenes[0].clone());
+        config.scenes[1].name = "viva".into();
+        config.scenes[1].keep_running = true;
+        let mut m = model();
+        // Escritorio (1), sesión que se congela (2 y 3) y sesión que no (4).
+        m.add(1, 100, 0);
+        m.enter_scene("reunion", None);
+        m.add(2, 200, 0);
+        m.add(3, 300, 0);
+        let (idle, _) = m.processes_by_use(&config);
+        assert!(idle.is_empty(), "lo que se ve no se congela");
+        m.enter_scene("viva", None);
+        m.add(4, 400, 0);
+        // El proceso 300 tiene además una ventana en esta sesión: está en uso.
+        m.add(5, 300, 0);
+        m.exit_scene(false);
+        let (idle, busy) = m.processes_by_use(&config);
+        assert_eq!(idle, HashSet::from([200]));
+        assert!([100, 300, 400].iter().all(|pid| busy.contains(pid)));
+    }
+
+    #[test]
     fn state_round_trips() {
         let mut m = model();
         m.enter_scene("reunion", None);
         m.set_incomplete("demo", true);
         m.icons_hidden = true;
+        m.frozen = vec![(42, 133_000_000_000_000_000)];
         let before = Wallpaper {
             slideshow: None,
             images: vec![("pantalla".into(), r"C:\a.jpg".into())],

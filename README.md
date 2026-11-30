@@ -69,6 +69,17 @@ Si al abrirla no llegó a aparecer alguna ventana, se guarda igualmente y las qu
 
 No se guarda sola si tiene «Cerrar sus ventanas al salir», si no quedan ventanas, si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».
 
+## Congelar al salir
+
+Los programas de una sesión que no se ve se **congelan** a los pocos segundos: siguen en memoria pero no usan procesador, y se despiertan al volver. Viene activado en todas; se quita por sesión con **Congelar sus programas al salir** (clic derecho en el dock, u **Opciones** en el panel completo). Quítalo en las que tengan descargas, servidores, compilaciones o cualquier trabajo que deba seguir.
+
+Nunca se congelan:
+
+- un programa que tenga algo a la vista o ventanas en el escritorio o en otra sesión que no se congele (Chrome o la Terminal, si los usas también fuera);
+- los navegadores, las apps de llamadas, mensajes, correo, música y sincronización, y las partes de Windows.
+
+Todo se despierta al salir de spacedd, apagar o usar «Mostrar todas las ventanas» (Ctrl+Alt+Shift+R). Si spacedd se cierra a la fuerza, ábrelo otra vez o ejecuta `spacedd restore`. Un programa congelado no responde: si desde fuera intentas abrir algo con él, no pasará nada hasta que vuelvas a su sesión.
+
 ## Aspecto y escritorio de cada sesión
 
 - **Aspecto**: color, un icono, la inicial, solo color o una imagen tuya.

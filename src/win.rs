@@ -260,6 +260,18 @@ pub fn manageable(hwnd: isize) -> bool {
     app_window(hwnd) && !out_of_reach(pid(hwnd))
 }
 
+/// ¿Ocupa algo en pantalla ahora mismo, sea del tipo que sea?
+pub fn on_screen(hwnd: isize) -> bool {
+    let h = handle(hwnd);
+    unsafe {
+        let mut cloaked = 0u32;
+        DwmGetWindowAttribute(h, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast(), size_of::<u32>() as u32);
+        let mut r: RECT = std::mem::zeroed();
+        GetWindowRect(h, &mut r);
+        visible(hwnd) && cloaked == 0 && r.right > r.left && r.bottom > r.top
+    }
+}
+
 /// Ventana de una aplicación, se pueda manejar o no.
 pub fn app_window(hwnd: isize) -> bool {
     let h = handle(hwnd);

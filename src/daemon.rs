@@ -6,6 +6,7 @@
 use crate::capture;
 use crate::config::{self, Action, Config, SavedWindow, Scene};
 use crate::desktop;
+use crate::freeze;
 use crate::model::{Model, Space};
 use crate::overlay;
 use crate::win::{self, Monitor, wide};
@@ -30,6 +31,9 @@ const WM_WAKE: u32 = WM_APP;
 const WM_TRAY: u32 = WM_APP + 1;
 const VERIFY_TIMER: usize = 1;
 const LAUNCH_TIMER: usize = 2;
+const FREEZE_TIMER: usize = 3;
+/// Margen antes de congelar: las apps terminan de ocultarse.
+const FREEZE_MS: u32 = 3_000;
 /// Pausa entre aperturas para que las ventanas aparezcan en orden.
 const LAUNCH_GAP_MS: u32 = 700;
 /// Tiempo durante el que se recolocan las ventanas que lanza una escena.
@@ -46,6 +50,7 @@ pub enum Event {
     TaskbarCreated,
     Verify,
     LaunchNext,
+    Freeze,
 }
 
 thread_local! {
@@ -121,7 +126,15 @@ fn reset_wallpaper(model: &mut Model) -> bool {
     done
 }
 
+fn thaw_all(model: &mut Model) {
+    for (pid, created) in model.frozen.drain(..) {
+        freeze::resume(pid, created);
+    }
+}
+
 fn show_all(model: &mut Model) {
+    // Antes de mostrar nada: una ventana congelada no responde.
+    thaw_all(model);
     model.scene = None;
     reset_desktop(model);
     for w in &mut model.windows {
@@ -163,6 +176,9 @@ struct Daemon {
     hotkeys: Vec<Action>,
     claim: Option<Claim>,
     saved: String,
+    /// Guardados automáticos en marcha: leen ventanas que aún no se pueden congelar.
+    savers: Vec<std::process::Child>,
+    freeze_pending: bool,
     /// (fondo, iconos ocultos) aplicados, para no repetirlo en cada cambio.
     desktop: Option<(String, bool)>,
     /// Solo para pruebas: gestionar únicamente ventanas cuyo título contenga este texto.
@@ -307,9 +323,75 @@ impl Daemon {
         self.desktop = Some(wanted);
     }
 
+    /// Procesos que deberían estar congelados.
+    fn sleepers(&self) -> Vec<(u32, i64)> {
+        let (idle, mut busy) = self.model.processes_by_use(&self.config);
+        if idle.is_empty() {
+            return Vec::new();
+        }
+        let shown = win::list_windows().into_iter().filter(|&w| win::on_screen(w));
+        busy.extend(shown.map(win::pid));
+        freeze::select(&freeze::processes(), &idle, &busy)
+    }
+
+    /// Despierta lo que ya no deba estar congelado.
+    fn thaw(&mut self) {
+        if self.model.frozen.is_empty() {
+            return;
+        }
+        let wanted = self.sleepers();
+        self.model.frozen.retain(|&(pid, created)| {
+            let sleeps = wanted.contains(&(pid, created));
+            if !sleeps {
+                freeze::resume(pid, created);
+            }
+            sleeps
+        });
+    }
+
+    fn schedule_freeze(&mut self) {
+        // Sin reiniciar la cuenta: los eventos continuos la aplazarían sin fin.
+        if !self.freeze_pending {
+            self.freeze_pending = true;
+            unsafe { SetTimer(self.hwnd, FREEZE_TIMER, FREEZE_MS, None) };
+        }
+    }
+
+    fn freeze(&mut self) {
+        unsafe { KillTimer(self.hwnd, FREEZE_TIMER) };
+        self.freeze_pending = false;
+        self.savers.retain_mut(|saver| matches!(saver.try_wait(), Ok(None)));
+        let opening = self
+            .claim
+            .as_ref()
+            .is_some_and(|c| !c.missing.is_empty() && win::now().wrapping_sub(c.since) < CLAIM_MS);
+        // Se espera a que terminen de guardarse y de abrirse.
+        if opening || !self.savers.is_empty() {
+            return self.schedule_freeze();
+        }
+        let new: Vec<_> = self
+            .sleepers()
+            .into_iter()
+            .filter(|p| !self.model.frozen.contains(p))
+            .collect();
+        if new.is_empty() {
+            return;
+        }
+        // Se anota antes de congelar: si algo falla, `restore` sabe qué despertar.
+        self.model.frozen.extend(&new);
+        self.save();
+        for (pid, created) in new {
+            if !freeze::suspend(pid, created) {
+                self.model.frozen.retain(|p| *p != (pid, created));
+            }
+        }
+        self.save();
+    }
+
     /// Aplica el modelo a las ventanas reales. `moving` son las que además hay que recolocar.
     fn sync(&mut self, mut moving: Vec<isize>) {
         let now = win::now();
+        self.thaw();
         let (show, hide): (Vec<_>, Vec<_>) = self.model.plan().into_iter().partition(|p| p.1);
         for &(hwnd, _) in &hide {
             let owned = win::owned_by(hwnd);
@@ -355,6 +437,9 @@ impl Daemon {
         self.save();
         if !hide.is_empty() {
             unsafe { SetTimer(self.hwnd, VERIFY_TIMER, 700, None) };
+        }
+        if !self.model.processes_by_use(&self.config).0.is_empty() {
+            self.schedule_freeze();
         }
     }
 
@@ -543,8 +628,9 @@ impl Daemon {
         let current = self.model.scene.as_ref().map(|a| a.name.as_str());
         if let Some(name) = leaving.filter(|name| current != Some(name)) {
             let started = std::env::current_exe().and_then(|e| std::process::Command::new(e).args(["autosave", &name]).spawn());
-            if started.is_err() {
-                self.notify(&format!("No se pudo guardar «{name}»"));
+            match started {
+                Ok(saver) => self.savers.push(saver),
+                Err(_) => self.notify(&format!("No se pudo guardar «{name}»")),
             }
         }
     }
@@ -742,12 +828,15 @@ impl Daemon {
             }
             Event::Verify => self.verify(),
             Event::LaunchNext => self.launch_next(),
+            Event::Freeze => self.freeze(),
         }
     }
 
     /// Recupera el estado anterior y lo concilia con las ventanas actuales.
     fn start(&mut self) {
         self.model = load_state().unwrap_or_default();
+        // Se parte de cero: lo que quedara congelado de antes se despierta.
+        thaw_all(&mut self.model);
         self.check_monitors();
         self.model.set_monitors(self.monitors.len());
         self.model.apply_config(&self.config);
@@ -842,6 +931,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
         WM_SETTINGCHANGE if wparam == SPI_SETWORKAREA as usize => push(Event::Display),
         WM_TIMER if wparam == VERIFY_TIMER => push(Event::Verify),
         WM_TIMER if wparam == LAUNCH_TIMER => push(Event::LaunchNext),
+        WM_TIMER if wparam == FREEZE_TIMER => push(Event::Freeze),
         // Al cerrar sesión no hay tiempo de volver al bucle.
         WM_ENDSESSION if wparam != 0 => restore_from_file(),
         WM_CLOSE => push(Event::Action(Action::Quit)),
@@ -918,6 +1008,8 @@ pub fn run() -> Result<(), String> {
         claim: None,
         saved: String::new(),
         desktop: None,
+        savers: Vec::new(),
+        freeze_pending: false,
         only: std::env::var("SPACEDD_ONLY").ok(),
     };
     daemon.add_tray();

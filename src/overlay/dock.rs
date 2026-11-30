@@ -117,7 +117,7 @@ impl Overlay {
     /// Alto del panel lateral, si toca mostrarlo.
     fn panel_height(&self) -> Option<f32> {
         match self.panel {
-            Some(Panel::Edit(_)) => Some(680.0),
+            Some(Panel::Edit(_)) => Some(740.0),
             Some(Panel::Add) => Some(220.0),
             None => (self.message.is_some() || !self.running).then_some(150.0),
         }
@@ -338,6 +338,7 @@ impl Overlay {
         }
         ui.add_space(10.0);
         ui.checkbox(&mut scene.keep, "No guardar al salir (plantilla)");
+        mark::freeze_option(ui, scene);
         if active
             && ui
                 .add_enabled(self.saving.is_none(), egui::Button::new("Guardar ahora"))

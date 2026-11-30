@@ -289,6 +289,7 @@ impl Overlay {
                     }
                 });
                 ui.checkbox(&mut scene.close_on_exit, "Cerrar sus ventanas al salir");
+                mark::freeze_option(ui, scene);
                 if dock_mode {
                     ui.checkbox(&mut scene.keep, "No guardar al salir (plantilla)");
                 }

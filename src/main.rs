@@ -5,6 +5,7 @@ mod capture;
 mod config;
 mod daemon;
 mod desktop;
+mod freeze;
 mod model;
 mod overlay;
 mod theme;

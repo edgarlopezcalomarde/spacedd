@@ -423,6 +423,17 @@ pub fn appearance(ui: &mut egui::Ui, scene: &mut Scene, images: &mut Images) -> 
     pick
 }
 
+/// Casilla «Congelar sus programas al salir», marcada salvo que la sesión diga lo contrario.
+pub fn freeze_option(ui: &mut egui::Ui, scene: &mut Scene) {
+    let mut freeze = !scene.keep_running;
+    if ui.checkbox(&mut freeze, "Congelar sus programas al salir").changed() {
+        scene.keep_running = !freeze;
+    }
+    let help = "No gastan procesador hasta que vuelves. Los navegadores y las apps de llamadas, \
+                mensajes o música nunca se congelan.";
+    ui.add(egui::Label::new(egui::RichText::new(help).small().color(theme::MUTED)).wrap());
+}
+
 /// Fondos lisos a un clic; cualquier otro, con el selector.
 const BACKGROUNDS: [(&str, &str); 8] = [
     ("#000000", "Fondo negro"),

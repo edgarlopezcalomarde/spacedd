@@ -85,6 +85,9 @@ pub struct Scene {
     pub wallpaper: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hide_icons: bool,
+    /// Sus programas siguen funcionando al salir; si no, se congelan.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_running: bool,
     pub apps: Vec<App>,
     /// Ventanas capturadas con «Guardar sesión»: vuelven a su pantalla y posición.
     pub windows: Vec<SavedWindow>,
@@ -471,6 +474,7 @@ mod tests {
             "keep =",
             "wallpaper =",
             "hide_icons =",
+            "keep_running =",
         ] {
             assert!(!plain.contains(key), "{key}");
         }
@@ -481,6 +485,7 @@ mod tests {
         c.scenes[0].keep = true;
         c.scenes[0].wallpaper = r"C:\fondos\a.jpg".into();
         c.scenes[0].hide_icons = true;
+        c.scenes[0].keep_running = true;
         c.validate().unwrap();
         assert_eq!(toml::from_str::<Config>(&toml::to_string_pretty(&c).unwrap()).unwrap(), c);
         c.scenes[0].color = "rojo".into();
