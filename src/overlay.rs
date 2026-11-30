@@ -18,9 +18,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    DwmSetWindowAttribute,
 };
-use windows_sys::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, HRGN, RGN_OR, SetWindowRgn};
+use windows_sys::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, GetWindowRgnBox, HRGN, RGN_OR, SetWindowRgn};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -174,7 +175,9 @@ pub fn run(save: bool) -> Result<(), String> {
             .with_transparent(true)
             .with_always_on_top()
             .with_taskbar(false)
-            .with_inner_size([1000.0, 660.0]),
+            .with_inner_size([1000.0, 660.0])
+            // Nace fuera de la pantalla: hasta colocarla y recortarla se vería un recuadro.
+            .with_position([-32000.0, -32000.0]),
         ..Default::default()
     };
     eframe::run_native(
@@ -382,14 +385,19 @@ impl Overlay {
                 };
                 attribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND as u32);
                 attribute(DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE);
-                // Ventana emergente pura: sin ella Windows le dibuja sombra y filo, que
-                // se ven alrededor del dock.
+                // Sin la animación con la que Windows presenta las ventanas.
+                attribute(DWMWA_TRANSITIONS_FORCEDISABLED, 1);
+            }
+            // Ventana emergente pura: sin ella Windows le dibuja sombra y filo, que se ven
+            // alrededor del dock. La biblioteca repone el marco al mostrarla.
+            let framed = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_CAPTION != 0;
+            if first || framed {
                 SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS) as isize);
             }
             let mut now = std::mem::zeroed();
             GetWindowRect(hwnd, &mut now);
             let moved = (now.left, now.top, now.right - now.left, now.bottom - now.top) != (left, top, width, height);
-            if first || moved {
+            if first || framed || moved {
                 let flags = SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_FRAMECHANGED;
                 SetWindowPos(hwnd, HWND_TOPMOST, left, top, width, height, flags);
             }
@@ -409,13 +417,15 @@ impl Overlay {
             .iter()
             .map(|r| [px(r.left()), px(r.top()), px(r.right()), px(r.bottom())])
             .collect();
-        if region == self.region {
-            return;
-        }
         let title = wide(OVERLAY_TITLE);
         unsafe {
             let hwnd = FindWindowW(null(), title.as_ptr());
             if hwnd.is_null() {
+                return;
+            }
+            // Un cambio de estilo puede haber quitado el recorte sin avisar.
+            let present = GetWindowRgnBox(hwnd, &mut std::mem::zeroed()) != 0;
+            if region == self.region && (present || region.is_empty()) {
                 return;
             }
             let mut shape: HRGN = null_mut();
@@ -1180,15 +1190,23 @@ impl eframe::App for Overlay {
             self.view = view;
             self.view_age = 0.0;
         }
+        // Mientras se prepara, de la ventana solo existe un punto: no hay nada que ver.
+        if first {
+            self.clip(&ctx, &[Rect::from_min_size(egui::Pos2::ZERO, vec2(1.0, 1.0))]);
+        }
         self.place(&ctx, first);
         let t = self.fade(&ctx);
         self.editing = false;
         let (request, outside) = if self.docked() {
             let (request, areas) = self.dock(ui, t);
-            self.clip(&ctx, &areas);
+            if !first {
+                self.clip(&ctx, &areas);
+            }
             (request, false)
         } else {
-            self.clip(&ctx, &[]);
+            if !first {
+                self.clip(&ctx, &[]);
+            }
             self.palette(ui, t)
         };
         if let Some(request) = request {
