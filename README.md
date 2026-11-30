@@ -77,7 +77,7 @@ No se guarda sola si su apertura quedó a medias (algún programa no llegó a ab
 - Prepara una sesión limpia (la de ejemplo es `reunion`).
 - Activa **No molestar** en Windows: spacedd no silencia notificaciones.
 - Una ventana *nueva* que se abra durante la sesión (aunque sea de otra app) se verá.
-- No se ocultan las ventanas de apps ejecutadas como administrador (aparece un aviso), las ventanas flotantes de herramientas sin ventana principal, el escritorio ni la barra de tareas.
+- No se ocultan ni se guardan las ventanas de apps ejecutadas como administrador, como el Administrador de tareas (avisa una vez al entrar en una sesión). Tampoco se ocultan las ventanas flotantes de herramientas sin ventana principal, el escritorio ni la barra de tareas.
 
 ## Órdenes
 

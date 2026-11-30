@@ -10,7 +10,7 @@ use crate::model::{Autosave, Model, Space};
 use crate::overlay;
 use crate::win::{self, Monitor, wide};
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering::Relaxed};
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -162,6 +162,8 @@ struct Daemon {
     monitors: Vec<Monitor>,
     hotkeys: Vec<Action>,
     claim: Option<Claim>,
+    /// Ventanas de las que ya se ha avisado que siguen a la vista: cada una, una sola vez.
+    warned: HashSet<isize>,
     saved: String,
     /// (fondo, iconos ocultos) aplicados, para no repetirlo en cada cambio.
     desktop: Option<(String, bool)>,
@@ -365,18 +367,44 @@ impl Daemon {
         for w in &mut self.model.windows {
             if w.hidden && win::visible(w.hwnd) {
                 w.hidden = false;
-                failed.push(win::exe_name(w.pid));
+                failed.push((w.hwnd, w.pid));
             }
         }
-        if !failed.is_empty() && self.model.scene.is_some() {
-            // Solo el ejecutable: el título podría revelar contenido privado en pantalla.
+        self.warn_visible(failed);
+        self.save();
+    }
+
+    /// En una sesión, avisa una vez por ventana de las que no se pueden ocultar.
+    fn warn_visible(&mut self, windows: Vec<(isize, u32)>) {
+        if self.model.scene.is_none() {
+            return;
+        }
+        // Solo el ejecutable: el título podría revelar contenido privado en pantalla.
+        let names: Vec<String> = windows
+            .into_iter()
+            .filter(|w| self.warned.insert(w.0))
+            .map(|w| match win::exe_name(w.1) {
+                name if name.is_empty() => "una app de administrador".into(),
+                name => name,
+            })
+            .collect();
+        if !names.is_empty() {
             self.notify(&format!(
-                "¡Atención! Siguen visibles {} ventana(s): {}",
-                failed.len(),
-                failed.join(", ")
+                "Siguen visibles porque Windows no deja ocultarlas: {}. No se volverá a avisar.",
+                names.join(", ")
             ));
         }
-        self.save();
+    }
+
+    /// Las apps de administrador ni se intentan ocultar: no forman parte de las sesiones.
+    fn warn_out_of_reach(&mut self) {
+        let windows = win::list_windows()
+            .into_iter()
+            .filter(|&w| win::app_window(w) && self.only.as_ref().is_none_or(|t| win::title(w).contains(t)))
+            .map(|w| (w, win::pid(w)))
+            .filter(|w| win::out_of_reach(w.1))
+            .collect();
+        self.warn_visible(windows);
     }
 
     fn focus(&mut self, monitor: usize) {
@@ -477,6 +505,7 @@ impl Daemon {
         }
         // Un solo `sync`: al pasar de una sesión a otra no asoma nada de lo oculto.
         self.sync(vec![]);
+        self.warn_out_of_reach();
         closing.into_iter().for_each(win::close);
         let slot = self
             .model
@@ -773,7 +802,9 @@ impl Daemon {
         self.check_monitors();
         self.model.set_monitors(self.monitors.len());
         self.model.apply_config(&self.config);
-        self.model.windows.retain(|w| win::exists(w.hwnd, w.pid));
+        self.model
+            .windows
+            .retain(|w| win::exists(w.hwnd, w.pid) && (w.hidden || !win::out_of_reach(w.pid)));
         // Sin nada oculto (p. ej. tras un apagón) no tiene sentido arrancar dentro de una escena.
         if !self.model.windows.iter().any(|w| w.hidden) {
             self.model.scene = None;
@@ -936,6 +967,7 @@ pub fn run() -> Result<(), String> {
         monitors: vec![],
         hotkeys: vec![],
         claim: None,
+        warned: HashSet::new(),
         saved: String::new(),
         desktop: None,
         only: std::env::var("SPACEDD_ONLY").ok(),

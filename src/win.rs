@@ -3,15 +3,18 @@
 use crate::config::SavedWindow;
 use crate::model::{self, MAX_MONITORS};
 use std::ptr::{null, null_mut};
+use std::sync::OnceLock;
 use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT, UNICODE_STRING};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows_sys::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    AttachThreadInput, GetCurrentProcess, GetCurrentThreadId, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
 };
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -132,6 +135,32 @@ fn with_process<T>(pid: u32, f: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
     }
 }
 
+/// ¿Se ejecuta como administrador? `None` si no se deja consultar.
+fn elevated(process: HANDLE) -> Option<bool> {
+    unsafe {
+        let mut token = null_mut();
+        if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let mut elevation: TOKEN_ELEVATION = std::mem::zeroed();
+        let (size, mut len) = (size_of::<TOKEN_ELEVATION>() as u32, 0);
+        let ok = GetTokenInformation(token, TokenElevation, (&raw mut elevation).cast(), size, &mut len) != 0;
+        CloseHandle(token);
+        ok.then_some(elevation.TokenIsElevated != 0)
+    }
+}
+
+/// Windows no deja ocultar ni mover las ventanas de un proceso con más permisos que
+/// spacedd (p. ej. el Administrador de tareas).
+pub fn out_of_reach(pid: u32) -> bool {
+    static AS_ADMIN: OnceLock<bool> = OnceLock::new();
+    if *AS_ADMIN.get_or_init(|| elevated(unsafe { GetCurrentProcess() }) == Some(true)) {
+        return false;
+    }
+    // Un proceso que no se deja ni consultar tampoco se deja manejar.
+    with_process(pid, elevated).unwrap_or(true)
+}
+
 pub fn exe_path(pid: u32) -> String {
     with_process(pid, |process| {
         let mut buf = [0u16; 1024];
@@ -228,6 +257,11 @@ pub fn exists(hwnd: isize, owner: u32) -> bool {
 
 /// ¿Es una ventana de aplicación que un espacio de trabajo debe gestionar?
 pub fn manageable(hwnd: isize) -> bool {
+    app_window(hwnd) && !out_of_reach(pid(hwnd))
+}
+
+/// Ventana de una aplicación, se pueda manejar o no.
+pub fn app_window(hwnd: isize) -> bool {
     let h = handle(hwnd);
     if !visible(hwnd) || pid(hwnd) == std::process::id() {
         return false;
@@ -484,6 +518,14 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn knows_what_it_cannot_handle() {
+        assert!(!super::out_of_reach(std::process::id()));
+        // El proceso del sistema (4) no se deja, salvo que las pruebas corran como administrador.
+        let admin = super::elevated(unsafe { super::GetCurrentProcess() }) == Some(true);
+        assert_eq!(super::out_of_reach(4), !admin);
+    }
+
     #[test]
     fn file_name() {
         assert_eq!(super::file_name(r#""C:\Apps\Code.exe""#), "code.exe");
