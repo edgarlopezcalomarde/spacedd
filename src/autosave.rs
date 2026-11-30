@@ -2,6 +2,7 @@
 //! ventanas ya están ocultas, así que el cambio es inmediato y no se ve pasar nada.
 
 use crate::capture::Capturer;
+use crate::config::SavedWindow;
 use crate::model::{Model, Space};
 use crate::win::{self, wide};
 use crate::{config, daemon};
@@ -16,6 +17,21 @@ fn left_behind(model: &Model, name: &str) -> Option<Vec<(isize, u32)>> {
     let space = Space::Scene(name.into());
     let windows = model.windows.iter().filter(|w| w.space == space);
     Some(windows.map(|w| (w.hwnd, w.pid)).collect())
+}
+
+/// Lo leído, más lo guardado que no llegó a abrirse: de cada programa quedan al menos
+/// tantas ventanas como había.
+fn keep_missing(saved: &[SavedWindow], mut read: Vec<SavedWindow>) -> Vec<SavedWindow> {
+    let mut unmatched: Vec<String> = read.iter().map(|w| w.exe.clone()).collect();
+    for old in saved {
+        match unmatched.iter().position(|exe| *exe == old.exe) {
+            Some(i) => {
+                unmatched.swap_remove(i);
+            }
+            None => read.push(old.clone()),
+        }
+    }
+    read
 }
 
 pub fn run(name: &str) -> Result<(), String> {
@@ -50,7 +66,15 @@ pub fn run(name: &str) -> Result<(), String> {
     let Some(scene) = config.scenes.iter_mut().find(|s| s.name == name) else {
         return Ok(());
     };
-    scene.replace_windows(snapshot.windows.into_iter().map(|l| l.window).collect());
+    let mut windows: Vec<SavedWindow> = snapshot.windows.into_iter().map(|l| l.window).collect();
+    if daemon::load_state().is_some_and(|s| s.incomplete.iter().any(|n| n == name)) {
+        // Una sesión hecha a mano (apps y direcciones) se deja como está.
+        if scene.windows.is_empty() && !(scene.apps.is_empty() && scene.urls.is_empty()) {
+            return Ok(());
+        }
+        windows = keep_missing(&scene.windows, windows);
+    }
+    scene.replace_windows(windows);
     config::save(&config)?;
     daemon::send("reload");
     Ok(())
@@ -59,6 +83,21 @@ pub fn run(name: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_what_did_not_open() {
+        let window = |exe: &str, x: i32| SavedWindow {
+            exe: exe.into(),
+            rect: [x, 0, 0, 0],
+            ..SavedWindow::default()
+        };
+        let saved = [window("term", 1), window("term", 2), window("web", 3)];
+        let merged = keep_missing(&saved, vec![window("term", 9), window("notas", 4)]);
+        let places: Vec<i32> = merged.iter().map(|w| w.rect[0]).collect();
+        // Lo leído manda; de lo guardado se añaden la segunda terminal y el navegador.
+        assert_eq!(places, [9, 4, 2, 3]);
+        assert_eq!(keep_missing(&[], vec![window("web", 1)]).len(), 1);
+    }
 
     #[test]
     fn only_saves_what_was_left() {

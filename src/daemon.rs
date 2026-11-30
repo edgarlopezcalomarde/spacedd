@@ -6,11 +6,11 @@
 use crate::capture;
 use crate::config::{self, Action, Config, SavedWindow, Scene};
 use crate::desktop;
-use crate::model::{Autosave, Model, Space};
+use crate::model::{Model, Space};
 use crate::overlay;
 use crate::win::{self, Monitor, wide};
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering::Relaxed};
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -162,8 +162,6 @@ struct Daemon {
     monitors: Vec<Monitor>,
     hotkeys: Vec<Action>,
     claim: Option<Claim>,
-    /// Ventanas de las que ya se ha avisado que siguen a la vista: cada una, una sola vez.
-    warned: HashSet<isize>,
     saved: String,
     /// (fondo, iconos ocultos) aplicados, para no repetirlo en cada cambio.
     desktop: Option<(String, bool)>,
@@ -363,48 +361,13 @@ impl Daemon {
     /// Comprueba que lo ocultado sigue oculto (las apps elevadas o colgadas se resisten).
     fn verify(&mut self) {
         unsafe { KillTimer(self.hwnd, VERIFY_TIMER) };
-        let mut failed = Vec::new();
         for w in &mut self.model.windows {
+            // Sigue a la vista (app colgada o que se resiste): no se da por oculta.
             if w.hidden && win::visible(w.hwnd) {
                 w.hidden = false;
-                failed.push((w.hwnd, w.pid));
             }
         }
-        self.warn_visible(failed);
         self.save();
-    }
-
-    /// En una sesión, avisa una vez por ventana de las que no se pueden ocultar.
-    fn warn_visible(&mut self, windows: Vec<(isize, u32)>) {
-        if self.model.scene.is_none() {
-            return;
-        }
-        // Solo el ejecutable: el título podría revelar contenido privado en pantalla.
-        let names: Vec<String> = windows
-            .into_iter()
-            .filter(|w| self.warned.insert(w.0))
-            .map(|w| match win::exe_name(w.1) {
-                name if name.is_empty() => "una app de administrador".into(),
-                name => name,
-            })
-            .collect();
-        if !names.is_empty() {
-            self.notify(&format!(
-                "Siguen visibles porque Windows no deja ocultarlas: {}. No se volverá a avisar.",
-                names.join(", ")
-            ));
-        }
-    }
-
-    /// Las apps de administrador ni se intentan ocultar: no forman parte de las sesiones.
-    fn warn_out_of_reach(&mut self) {
-        let windows = win::list_windows()
-            .into_iter()
-            .filter(|&w| win::app_window(w) && self.only.as_ref().is_none_or(|t| win::title(w).contains(t)))
-            .map(|w| (w, win::pid(w)))
-            .filter(|w| win::out_of_reach(w.1))
-            .collect();
-        self.warn_visible(windows);
     }
 
     fn focus(&mut self, monitor: usize) {
@@ -487,14 +450,7 @@ impl Daemon {
             .iter()
             .any(|s| s.close_on_exit && Some(&s.name) == active.as_ref());
         let closing = self.model.exit_scene(close);
-        // Lo que aún estaba abriéndose aparecerá en el destino: tampoco se debe guardar solo.
-        if let Some(claim) = self.claim.take()
-            && !claim.missing.is_empty()
-            && win::now().wrapping_sub(claim.since) < CLAIM_MS
-            && let Some(name) = name
-        {
-            self.model.set_incomplete(name, true);
-        }
+        self.claim = None;
         if let Some(scene) = &scene {
             // Una sesión guardada reparte sus ventanas; las demás van a una sola pantalla.
             let monitor = scene.windows.is_empty().then(|| match scene.monitor {
@@ -505,7 +461,6 @@ impl Daemon {
         }
         // Un solo `sync`: al pasar de una sesión a otra no asoma nada de lo oculto.
         self.sync(vec![]);
-        self.warn_out_of_reach();
         closing.into_iter().for_each(win::close);
         let slot = self
             .model
@@ -582,21 +537,15 @@ impl Daemon {
     /// Cambio pedido por el usuario. En modo dock, la sesión que se deja se guarda
     /// después, ya oculta.
     fn change_scene(&mut self, target: Option<&str>) {
-        let autosave = self.model.autosave(&self.config, target);
+        let leaving = self.model.autosave(&self.config, target);
         self.set_scene(target);
-        match autosave {
-            // Si no se ha podido cambiar, sigue a la vista y no se toca.
-            Some(Autosave::Save(name)) if self.model.scene.as_ref().is_none_or(|a| a.name != name) => {
-                let started =
-                    std::env::current_exe().and_then(|e| std::process::Command::new(e).args(["autosave", &name]).spawn());
-                if started.is_err() {
-                    self.notify(&format!("No se pudo guardar «{name}»"));
-                }
+        // Si no se ha podido cambiar, sigue a la vista y no se toca.
+        let current = self.model.scene.as_ref().map(|a| a.name.as_str());
+        if let Some(name) = leaving.filter(|name| current != Some(name)) {
+            let started = std::env::current_exe().and_then(|e| std::process::Command::new(e).args(["autosave", &name]).spawn());
+            if started.is_err() {
+                self.notify(&format!("No se pudo guardar «{name}»"));
             }
-            Some(Autosave::Incomplete(name)) => self.notify(&format!(
-                "«{name}» no se ha guardado: su apertura quedó a medias. Revísala y guárdala"
-            )),
-            _ => {}
         }
     }
 
@@ -967,7 +916,6 @@ pub fn run() -> Result<(), String> {
         monitors: vec![],
         hotkeys: vec![],
         claim: None,
-        warned: HashSet::new(),
         saved: String::new(),
         desktop: None,
         only: std::env::var("SPACEDD_ONLY").ok(),

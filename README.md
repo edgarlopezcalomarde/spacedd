@@ -62,10 +62,12 @@ En **Ajustes → General → Modo de uso** eliges entre el panel completo y el *
 - **Nueva**: guarda lo que tienes abierto o empieza una vacía.
 - **Clic derecho** (o F2) en una sesión: nombre, aspecto, escritorio y borrado.
 - **La sesión que dejas se guarda sola** en segundo plano, ya oculta, también si cambias con su atajo, desde el menú o con una orden.
-- Al guardar no sale ningún aviso: gira un indicador sobre la sesión y queda una marca un momento (en el guardado en segundo plano, si ha cambiado algo). Solo los errores y las advertencias abren un mensaje.
+- Al guardar solo gira un indicador sobre la sesión si lo pides tú; el guardado en segundo plano no muestra nada.
 - Marca **No guardar al salir (plantilla)** en las que quieras conservar tal cual, como la de reuniones.
 
-No se guarda sola si su apertura quedó a medias (algún programa no llegó a abrir ventana, o saliste mientras se abría), si tiene «Cerrar sus ventanas al salir», si no quedan ventanas, si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».
+Si al abrirla no llegó a aparecer alguna ventana, se guarda igualmente y las que falten se conservan hasta que pulses **Guardar ahora** o se abra entera.
+
+No se guarda sola si tiene «Cerrar sus ventanas al salir», si no quedan ventanas, si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».
 
 ## Aspecto y escritorio de cada sesión
 
@@ -77,7 +79,7 @@ No se guarda sola si su apertura quedó a medias (algún programa no llegó a ab
 - Prepara una sesión limpia (la de ejemplo es `reunion`).
 - Activa **No molestar** en Windows: spacedd no silencia notificaciones.
 - Una ventana *nueva* que se abra durante la sesión (aunque sea de otra app) se verá.
-- No se ocultan ni se guardan las ventanas de apps ejecutadas como administrador, como el Administrador de tareas (avisa una vez al entrar en una sesión). Tampoco se ocultan las ventanas flotantes de herramientas sin ventana principal, el escritorio ni la barra de tareas.
+- No se ocultan ni se guardan las ventanas de apps ejecutadas como administrador, como el Administrador de tareas: **siguen a la vista y no se avisa**, así que ciérralas antes de compartir pantalla. Tampoco se ocultan las ventanas flotantes de herramientas sin ventana principal, el escritorio ni la barra de tareas.
 
 ## Órdenes
 

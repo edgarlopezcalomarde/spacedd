@@ -61,7 +61,8 @@ pub struct Model {
     pub monitors: usize,
     /// Espacio visible en cada pantalla.
     pub active: [u32; MAX_MONITORS],
-    /// Sesiones cuyas ventanas no llegaron a abrirse todas: no se guardan solas.
+    /// Sesiones cuyas ventanas no llegaron a abrirse todas: al guardarlas solas se
+    /// conservan las que falten.
     pub incomplete: Vec<String>,
     /// Los iconos del escritorio los ha ocultado spacedd.
     pub icons_hidden: bool,
@@ -73,27 +74,16 @@ pub struct Model {
     focus_count: u64,
 }
 
-/// Qué hacer con la sesión que se abandona en modo dock.
-#[derive(Debug, PartialEq)]
-pub enum Autosave {
-    Save(String),
-    /// Guardarla perdería las ventanas que no llegaron a abrirse.
-    Incomplete(String),
-}
-
 impl Model {
-    pub fn autosave(&self, config: &Config, target: Option<&str>) -> Option<Autosave> {
+    /// Sesión que hay que guardar al cambiar a `target` (modo dock).
+    pub fn autosave(&self, config: &Config, target: Option<&str>) -> Option<String> {
         let name = &self.scene.as_ref()?.name;
         let scene = config.scenes.iter().find(|s| &s.name == name)?;
         // Las que cierran sus ventanas al salir no dejan nada que leer.
         if config.mode != Mode::Dock || scene.keep || scene.close_on_exit || target == Some(name.as_str()) {
             return None;
         }
-        Some(if self.incomplete.contains(name) {
-            Autosave::Incomplete(name.clone())
-        } else {
-            Autosave::Save(name.clone())
-        })
+        Some(name.clone())
     }
 
     pub fn set_incomplete(&mut self, name: &str, incomplete: bool) {
@@ -506,12 +496,12 @@ mod tests {
         m.enter_scene("reunion", None);
         assert_eq!(m.autosave(&config, None), None, "en modo completo se guarda a mano");
         config.mode = Mode::Dock;
-        let save = Some(Autosave::Save("reunion".into()));
+        let save = Some("reunion".to_string());
         assert_eq!(m.autosave(&config, None), save);
         assert_eq!(m.autosave(&config, Some("otra")), save);
         assert_eq!(m.autosave(&config, Some("reunion")), None);
         m.set_incomplete("reunion", true);
-        assert_eq!(m.autosave(&config, None), Some(Autosave::Incomplete("reunion".into())));
+        assert_eq!(m.autosave(&config, None), save, "a medias también se guarda");
         m.rename_scene("reunion", "demo");
         assert_eq!(m.incomplete, ["demo"]);
         m.set_incomplete("demo", false);

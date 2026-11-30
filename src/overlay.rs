@@ -29,8 +29,6 @@ const FADE_IN: f32 = 0.24;
 const FADE_OUT: f32 = 0.18;
 /// Cambios dentro de la interfaz: panel del dock y sesión señalada.
 const SWAP: f32 = 0.2;
-/// Lo que dura sobre la casilla del dock la marca de «guardada».
-const SAVED: f32 = 1.4;
 const HEADER: f32 = 60.0;
 const FOOTER: f32 = 56.0;
 const LIST: f32 = 300.0;
@@ -101,8 +99,6 @@ struct Overlay {
     jobs: Sender<Job>,
     replies: Receiver<Reply>,
     saving: Option<SaveTarget>,
-    /// Sesiones recién guardadas y los segundos que llevan marcadas.
-    saved: Vec<(u64, f32)>,
     pick: Pick,
     settings: Option<Settings>,
     search: String,
@@ -189,9 +185,8 @@ fn mark_rect(row: Rect) -> Rect {
 }
 
 /// Incorpora el contenido que haya escrito otro proceso (el guardado automático) desde
-/// `written`, sin tocar el resto de lo editado aquí. Devuelve las sesiones que han cambiado.
-fn absorb(config: &mut Config, persisted: &mut Config, written: &mut Config, disk: &Config) -> Vec<u64> {
-    let mut changed = Vec::new();
+/// `written`, sin tocar el resto de lo editado aquí.
+fn absorb(config: &mut Config, persisted: &mut Config, written: &mut Config, disk: &Config) {
     for new in &disk.scenes {
         let Some(old) = written.scenes.iter_mut().find(|s| s.name == new.name) else {
             continue;
@@ -201,14 +196,12 @@ fn absorb(config: &mut Config, persisted: &mut Config, written: &mut Config, dis
         }
         old.copy_content(new);
         let key = old.key;
-        changed.push(key);
         for list in [&mut config.scenes, &mut persisted.scenes] {
             if let Some(scene) = list.iter_mut().find(|s| s.key == key) {
                 scene.copy_content(new);
             }
         }
     }
-    changed
 }
 
 /// Primer atajo `Alt+Shift+F<n>` libre, o ninguno.
@@ -306,7 +299,6 @@ impl Overlay {
             jobs,
             replies,
             saving: None,
-            saved: Vec::new(),
             pick: current.map_or(Pick::Desktop, Pick::Session),
             settings: None,
             search: String::new(),
@@ -595,8 +587,7 @@ impl Overlay {
         } else {
             format!(" {}", snapshot.warnings.join(" "))
         };
-        self.mark_saved(key);
-        // En el dock basta la marca; solo se escribe si hay algo que advertir.
+        // En el dock no se anuncia; solo se escribe si hay algo que advertir.
         if !self.docked() || !notes.is_empty() {
             self.message = Some((format!("«{name}» guardada con {count} ventana(s).{notes}"), false));
         }
@@ -649,16 +640,8 @@ impl Overlay {
 
     fn sync_disk(&mut self) {
         if let Ok(disk) = config::load() {
-            for key in absorb(&mut self.config, &mut self.persisted, &mut self.written, &disk) {
-                self.mark_saved(key);
-            }
+            absorb(&mut self.config, &mut self.persisted, &mut self.written, &disk);
         }
-    }
-
-    fn mark_saved(&mut self, key: u64) {
-        self.saved.retain(|s| s.0 != key);
-        self.saved.push((key, 0.0));
-        self.context.request_repaint();
     }
 
     /// Abre o cierra los ajustes. En modo dock cambia la ventana entera, así que la vista
@@ -1101,10 +1084,8 @@ impl Overlay {
         let step = ctx.input(|i| i.stable_dt).min(1.0 / 45.0);
         self.entry += step;
         self.view_age += step;
-        self.saved.iter_mut().for_each(|s| s.1 += step);
-        self.saved.retain(|s| s.1 < SAVED);
-        // Mientras haya marcas moviéndose.
-        if !self.saved.is_empty() || self.saving.is_some() {
+        // El indicador de guardado gira.
+        if self.saving.is_some() {
             ctx.request_repaint();
         }
         if let Some(age) = &mut self.closing {
@@ -1235,14 +1216,14 @@ mod tests {
         config.scenes[0].color = "#112233".into();
         let mut disk = written.clone();
         disk.scenes[0].key = 0;
-        assert!(absorb(&mut config, &mut persisted, &mut written, &disk).is_empty());
+        absorb(&mut config, &mut persisted, &mut written, &disk);
         assert_eq!(config.scenes[0].urls.len(), 2);
 
         disk.scenes[0].replace_windows(vec![config::SavedWindow {
             exe: "a.exe".into(),
             ..Default::default()
         }]);
-        assert_eq!(absorb(&mut config, &mut persisted, &mut written, &disk), [1]);
+        absorb(&mut config, &mut persisted, &mut written, &disk);
         for scene in [&config.scenes[0], &persisted.scenes[0], &written.scenes[0]] {
             assert!(scene.same_content(&disk.scenes[0]));
         }

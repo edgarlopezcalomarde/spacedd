@@ -30,11 +30,7 @@ Cuadrado redondeado con un color de la paleta de sesiones (ocho tonos claros, ti
 
 Columna de 96 px pegada al borde derecho, centrada en vertical, con marcas de 40 px y el nombre debajo. Las acciones (nueva, ajustes, ocultar) son casillas iguales con la marca en contorno. Un solo panel lateral de 312 px para editar (clic derecho o F2), crear o avisar. La ventana tiene tamaño fijo y se recorta a lo visible: no tapa clics ni parpadea al abrir paneles.
 
-En el dock el guardado se indica sobre la propia casilla, en la esquina de la marca: un arco que gira y, al terminar, una señal de acento con un anillo que se expande (1,4 s). Borrar o guardar no abre paneles; solo errores y advertencias.
-
-## Logo
-
-Cubo con caras azules translúcidas, aristas claras y vértices brillantes en el azul de acento. Lo dibuja `assets/logo.py` en cada tamaño: en los pequeños, caras más opacas y trazos más gruesos.
+En el dock, un guardado pedido a mano se indica con un arco que gira en la esquina de la marca; al terminar no se anuncia nada. Borrar o guardar no abre paneles; solo errores y advertencias.
 
 ## Tipografía
 

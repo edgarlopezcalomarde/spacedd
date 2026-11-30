@@ -1,7 +1,7 @@
 //! Vista simplificada: una columna de sesiones pegada a la derecha, con un panel a su
 //! lado para editar, crear o ver avisos.
 
-use super::{Overlay, Panel, Request, SAVED, SaveTarget, Settings, ease, mark, new_name_id, session_name_id};
+use super::{Overlay, Panel, Request, SaveTarget, Settings, ease, mark, new_name_id, session_name_id};
 use crate::theme;
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, Stroke, StrokeKind, UiBuilder, Vec2, pos2, vec2,
@@ -62,30 +62,6 @@ fn saving_badge(painter: &egui::Painter, square: Rect, time: f64) {
     let start = (time * 7.0) as f32;
     let arc = (0..=14).map(|i| center + Vec2::angled(start + i as f32 * 0.33) * 5.0);
     painter.add(egui::Shape::line(arc.collect(), Stroke::new(2.0, theme::ACCENT)));
-}
-
-/// Marca de «guardada»: un anillo que se expande y una señal que luego se desvanece.
-/// `done` va de 0 a 1.
-fn saved_badge(painter: &egui::Painter, square: Rect, done: f32, animate: bool) {
-    let pulse = done / 0.5;
-    if animate && pulse < 1.0 {
-        painter.rect_stroke(
-            square.expand(3.0 + 9.0 * ease(pulse)),
-            CornerRadius::same(16),
-            Stroke::new(2.0, theme::ACCENT.gamma_multiply(1.0 - pulse)),
-            StrokeKind::Outside,
-        );
-    }
-    let appear = if animate { ease(done / 0.15) } else { 1.0 };
-    let alpha = ((1.0 - done) / 0.2).clamp(0.0, 1.0);
-    let center = badge(square);
-    painter.circle_filled(center, 9.0 * (0.5 + 0.5 * appear), theme::ACCENT.gamma_multiply(alpha));
-    let tick = [vec2(-4.0, 0.0), vec2(-1.0, 3.0), vec2(4.0, -3.0)];
-    let points = tick.iter().map(|&p| center + p * appear).collect();
-    painter.add(egui::Shape::line(
-        points,
-        Stroke::new(2.0, theme::ON_ACCENT.gamma_multiply(alpha)),
-    ));
 }
 
 /// Casilla del dock: marca arriba y nombre debajo.
@@ -236,17 +212,11 @@ impl Overlay {
                         mark::paint(painter, rect, scene, images);
                     });
                     let saving = matches!(self.saving, Some(SaveTarget::Existing(k)) if k == key);
-                    let saved = self.saved.iter().find(|s| s.0 == key).map(|s| s.1 / SAVED);
                     if saving {
                         saving_badge(ui.painter(), mark_square(row.rect), ui.input(|i| i.time));
-                    } else if let Some(done) = saved {
-                        saved_badge(ui.painter(), mark_square(row.rect), done, self.config.animations);
-                    }
-                    if saving || saved.is_some() {
                         // También para quien usa un lector de pantalla.
-                        let state = if saving { "guardando" } else { "guardada" };
                         let now = if current == Some(key) { ", sesión actual" } else { "" };
-                        let label = format!("{}{now}, {state}", scene.name);
+                        let label = format!("{}{now}, guardando", scene.name);
                         row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                     }
                     // Clic derecho (o F2 con el teclado) para editar o eliminar.
