@@ -31,7 +31,7 @@ Si ya tienes una copia del proyecto, `powershell -ExecutionPolicy Bypass -File .
 | Alt+Shift+← / → | Mover el espacio visible a la otra pantalla |
 | Ctrl+Alt+Shift+R | **Emergencia:** mostrar todas las ventanas |
 
-Se cambian en los ajustes. El clic derecho en el icono de la bandeja abre el menú.
+Se cambian en los ajustes. El clic derecho en el icono de la bandeja (también entre los iconos ocultos) abre el menú; **Salir** cierra spacedd y la interfaz.
 
 ## Sesiones
 
@@ -60,6 +60,7 @@ En **Ajustes → General → Modo de uso** eliges entre el panel completo y el *
 - **Nueva**: guarda lo que tienes abierto o empieza una vacía.
 - **Clic derecho** (o F2) en una sesión: nombre, aspecto, escritorio y borrado.
 - **La sesión que dejas se guarda sola** en segundo plano, ya oculta, también si cambias con su atajo, desde el menú o con una orden.
+- Al guardar no sale ningún aviso: gira un indicador sobre la sesión y queda una marca un momento (en el guardado en segundo plano, si ha cambiado algo). Solo los errores y las advertencias abren un mensaje.
 - Marca **No guardar al salir (plantilla)** en las que quieras conservar tal cual, como la de reuniones.
 
 No se guarda sola si su apertura quedó a medias (algún programa no llegó a abrir ventana, o saliste mientras se abría), si tiene «Cerrar sus ventanas al salir», si no quedan ventanas, si no se pueden leer las pestañas o si vuelves a ella antes de que termine. Tampoco al cerrar spacedd, apagar o usar «Mostrar todas las ventanas».

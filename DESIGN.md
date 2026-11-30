@@ -30,6 +30,8 @@ Cuadrado redondeado con un color de la paleta de sesiones (ocho tonos claros, ti
 
 Columna de 96 px pegada al borde derecho, centrada en vertical, con marcas de 40 px y el nombre debajo. Las acciones (nueva, ajustes, ocultar) son casillas iguales con la marca en contorno. Un solo panel lateral de 312 px para editar (clic derecho o F2), crear o avisar. La ventana tiene tamaño fijo y se recorta a lo visible: no tapa clics ni parpadea al abrir paneles.
 
+En el dock el guardado se indica sobre la propia casilla, en la esquina de la marca: un arco que gira y, al terminar, una señal de acento con un anillo que se expande (1,4 s). Borrar o guardar no abre paneles; solo errores y advertencias.
+
 ## Tipografía
 
 Segoe UI y Segoe UI Semibold del sistema. Cuerpo 14, secundario 12, título 20, buscador 18.

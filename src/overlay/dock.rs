@@ -1,10 +1,10 @@
 //! Vista simplificada: una columna de sesiones pegada a la derecha, con un panel a su
 //! lado para editar, crear o ver avisos.
 
-use super::{Overlay, Panel, Request, SaveTarget, Settings, ease, mark, new_name_id, session_name_id};
+use super::{Overlay, Panel, Request, SAVED, SaveTarget, Settings, ease, mark, new_name_id, session_name_id};
 use crate::theme;
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, Stroke, StrokeKind, UiBuilder, pos2, vec2,
+    self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, Stroke, StrokeKind, UiBuilder, Vec2, pos2, vec2,
 };
 
 const MARGIN: f32 = 16.0;
@@ -45,6 +45,49 @@ fn action(painter: &egui::Painter, rect: Rect, pressed: bool, symbol: impl FnOnc
     symbol(rect.center(), Stroke::new(2.0, theme::TEXT));
 }
 
+/// Cuadrado de la marca dentro de una casilla.
+fn mark_square(item: Rect) -> Rect {
+    Rect::from_center_size(pos2(item.center().x, item.top() + 27.0), vec2(40.0, 40.0))
+}
+
+/// Esquina de la marca donde se indica el guardado.
+fn badge(square: Rect) -> egui::Pos2 {
+    square.right_bottom() - vec2(4.0, 4.0)
+}
+
+/// Arco que gira mientras se leen las ventanas.
+fn saving_badge(painter: &egui::Painter, square: Rect, time: f64) {
+    let center = badge(square);
+    painter.circle_filled(center, 9.0, theme::BG);
+    let start = (time * 7.0) as f32;
+    let arc = (0..=14).map(|i| center + Vec2::angled(start + i as f32 * 0.33) * 5.0);
+    painter.add(egui::Shape::line(arc.collect(), Stroke::new(2.0, theme::ACCENT)));
+}
+
+/// Marca de «guardada»: un anillo que se expande y una señal que luego se desvanece.
+/// `done` va de 0 a 1.
+fn saved_badge(painter: &egui::Painter, square: Rect, done: f32, animate: bool) {
+    let pulse = done / 0.5;
+    if animate && pulse < 1.0 {
+        painter.rect_stroke(
+            square.expand(3.0 + 9.0 * ease(pulse)),
+            CornerRadius::same(16),
+            Stroke::new(2.0, theme::ACCENT.gamma_multiply(1.0 - pulse)),
+            StrokeKind::Outside,
+        );
+    }
+    let appear = if animate { ease(done / 0.15) } else { 1.0 };
+    let alpha = ((1.0 - done) / 0.2).clamp(0.0, 1.0);
+    let center = badge(square);
+    painter.circle_filled(center, 9.0 * (0.5 + 0.5 * appear), theme::ACCENT.gamma_multiply(alpha));
+    let tick = [vec2(-4.0, 0.0), vec2(-1.0, 3.0), vec2(4.0, -3.0)];
+    let points = tick.iter().map(|&p| center + p * appear).collect();
+    painter.add(egui::Shape::line(
+        points,
+        Stroke::new(2.0, theme::ON_ACCENT.gamma_multiply(alpha)),
+    ));
+}
+
 /// Casilla del dock: marca arriba y nombre debajo.
 fn item(ui: &mut egui::Ui, name: &str, current: bool, draw: impl FnOnce(&egui::Painter, Rect)) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ITEM), Sense::click());
@@ -55,7 +98,7 @@ fn item(ui: &mut egui::Ui, name: &str, current: bool, draw: impl FnOnce(&egui::P
     if ui.rect_contains_pointer(rect) || response.has_focus() {
         ui.painter().rect_filled(rect, CornerRadius::same(10), theme::SURFACE);
     }
-    let square = Rect::from_center_size(pos2(rect.center().x, rect.top() + 27.0), vec2(40.0, 40.0));
+    let square = mark_square(rect);
     draw(ui.painter(), square);
     // Al cambiar de sesión, el anillo se cierra sobre la nueva y se abre en la anterior.
     let ring = ease(ui.ctx().animate_bool(response.id.with("current"), current));
@@ -100,7 +143,7 @@ impl Overlay {
         match self.panel {
             Some(Panel::Edit(_)) => Some(680.0),
             Some(Panel::Add) => Some(220.0),
-            None => (self.saving.is_some() || self.message.is_some() || !self.running).then_some(150.0),
+            None => (self.message.is_some() || !self.running).then_some(150.0),
         }
     }
 
@@ -192,6 +235,20 @@ impl Overlay {
                     let row = item(ui, &scene.name, current == Some(key), |painter, rect| {
                         mark::paint(painter, rect, scene, images);
                     });
+                    let saving = matches!(self.saving, Some(SaveTarget::Existing(k)) if k == key);
+                    let saved = self.saved.iter().find(|s| s.0 == key).map(|s| s.1 / SAVED);
+                    if saving {
+                        saving_badge(ui.painter(), mark_square(row.rect), ui.input(|i| i.time));
+                    } else if let Some(done) = saved {
+                        saved_badge(ui.painter(), mark_square(row.rect), done, self.config.animations);
+                    }
+                    if saving || saved.is_some() {
+                        // También para quien usa un lector de pantalla.
+                        let state = if saving { "guardando" } else { "guardada" };
+                        let now = if current == Some(key) { ", sesión actual" } else { "" };
+                        let label = format!("{}{now}, {state}", scene.name);
+                        row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    }
                     // Clic derecho (o F2 con el teclado) para editar o eliminar.
                     let keyboard = row.has_focus() && ui.input(|i| i.key_pressed(egui::Key::F2));
                     if row.secondary_clicked() || keyboard {
@@ -217,6 +274,10 @@ impl Overlay {
                 }
             });
         });
+        // Una sesión que aún se está creando no tiene casilla: gira en «Nueva».
+        if matches!(self.saving, Some(SaveTarget::New(_))) {
+            saving_badge(ui.painter(), mark_square(plus.rect), ui.input(|i| i.time));
+        }
         if plus.clicked() {
             self.panel = (!adding).then_some(Panel::Add);
             if !adding {
@@ -255,7 +316,7 @@ impl Overlay {
         request
     }
 
-    /// Estado de la última acción; los errores se quedan hasta cerrarlos.
+    /// Errores y advertencias; los errores se quedan hasta cerrarlos.
     fn notice(&mut self, ui: &mut egui::Ui) {
         let wrapped = |ui: &mut egui::Ui, text: String, color: Color32| {
             ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
@@ -265,16 +326,6 @@ impl Overlay {
             if ui.button("Iniciar spacedd").clicked() {
                 self.start_daemon();
             }
-        } else if let Some(target) = &self.saving {
-            let name = match target {
-                SaveTarget::Existing(key) => self.config.scenes.iter().find(|s| s.key == *key).map(|s| s.name.clone()),
-                SaveTarget::New(name) => Some(name.clone()),
-            };
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(RichText::new(format!("Guardando «{}»", name.unwrap_or_default())).font(theme::semibold(14.0)));
-            });
-            wrapped(ui, "Leyendo las pestañas… no toques el navegador.".into(), theme::MUTED);
         } else if let Some((text, error)) = self.message.clone() {
             wrapped(ui, text, if error { theme::DANGER } else { theme::TEXT });
             if error && ui.button("Entendido").clicked() {
