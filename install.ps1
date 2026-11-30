@@ -1,8 +1,10 @@
-﻿# Instala o actualiza spacedd para el usuario actual: compila, copia y arranca.
+# Instala o actualiza spacedd para el usuario actual: descarga, compila, copia y arranca.
+#   irm https://raw.githubusercontent.com/edgarlopezcalomarde/spacedd/main/install.ps1 | iex
+# Desde una copia del proyecto compila esa copia:
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
 param(
     [string]$Destino = "$env:LOCALAPPDATA\Programs\spacedd",
-    # Arrancar al iniciar sesión en Windows.
+    # Arrancar al iniciar sesion en Windows.
     [switch]$ConWindows,
     # Solo compila y copia: no cierra nada, ni crea accesos, ni arranca.
     [switch]$SoloCopiar
@@ -11,13 +13,15 @@ $ErrorActionPreference = 'Stop'
 
 function Write-Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
 
+$repository = 'https://github.com/edgarlopezcalomarde/spacedd'
+
 function Install-Package($id, [string[]]$more) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        throw "Falta $id y no está winget. Instala «Instalador de aplicación» desde Microsoft Store y repite."
+        throw "Falta $id y no se encuentra winget. Instala 'App Installer' desde Microsoft Store y repite."
     }
     Write-Step "Instalando $id (puede tardar y pedir permiso)"
     & winget install --id $id --exact --accept-source-agreements --accept-package-agreements @more
-    if ($LASTEXITCODE -ne 0) { throw "winget no pudo instalar $id (código $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0) { throw "winget no pudo instalar $id (error $LASTEXITCODE)." }
 }
 
 # El compilador de Rust necesita el enlazador de C++ de Visual Studio.
@@ -33,7 +37,7 @@ if (-not $cpp) {
 function Find-Cargo {
     $found = Get-Command cargo -ErrorAction SilentlyContinue
     if ($found) { return $found.Source }
-    # Recién instalado, aún no está en el PATH de esta ventana.
+    # Si se acaba de instalar, el PATH de esta ventana no lo incluye.
     $default = "$env:USERPROFILE\.cargo\bin\cargo.exe"
     if (Test-Path $default) { return $default }
 }
@@ -41,19 +45,39 @@ if (-not (Find-Cargo)) { Install-Package 'Rustlang.Rustup' @() }
 $cargo = Find-Cargo
 if (-not $cargo) { throw 'No se encuentra cargo. Abre una ventana nueva de PowerShell y repite.' }
 
-# Carpeta propia de compilación: así no choca con un spacedd abierto desde target\release.
+if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'Cargo.toml'))) {
+    $source = $PSScriptRoot
+    # Carpeta propia: asi no choca con un spacedd abierto desde target\release.
+    $target = Join-Path $source 'target\install'
+} else {
+    # Sin copia del proyecto: se descarga. La compilacion se conserva para actualizar antes.
+    $work = Join-Path $env:LOCALAPPDATA 'spacedd-build'
+    $source = Join-Path $work 'spacedd-main'
+    $target = Join-Path $work 'target'
+    $zip = Join-Path $work 'spacedd.zip'
+    Write-Step "Descargando $repository"
+    New-Item -ItemType Directory -Force $work | Out-Null
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest "$repository/archive/refs/heads/main.zip" -OutFile $zip -UseBasicParsing
+    if (Test-Path $source) { Remove-Item $source -Recurse -Force }
+    Expand-Archive $zip $work -Force
+    Remove-Item $zip
+    # El zip trae las fechas de cada cambio, y cargo ignoraria las anteriores a su ultima compilacion.
+    $now = Get-Date
+    Get-ChildItem $source -Recurse -File | ForEach-Object { $_.LastWriteTime = $now }
+}
+
 Write-Step 'Compilando (la primera vez tarda unos minutos)'
-$target = Join-Path $PSScriptRoot 'target\install'
-& $cargo build --release --locked --manifest-path (Join-Path $PSScriptRoot 'Cargo.toml') --target-dir $target
+& $cargo build --release --locked --manifest-path (Join-Path $source 'Cargo.toml') --target-dir $target
 if ($LASTEXITCODE -ne 0) {
-    throw 'La compilación ha fallado. Si el error habla de la versión de Rust, ejecuta «rustup update» y repite.'
+    throw "No se ha podido compilar. Si el error menciona la version de Rust, ejecuta 'rustup update' y repite."
 }
 $new = Join-Path $target 'release\spacedd.exe'
 $exe = Join-Path $Destino 'spacedd.exe'
 
-# Solo se cierra la versión anterior cuando la nueva ya está compilada.
+# La anterior solo se cierra cuando la nueva ya compila.
 if (-not $SoloCopiar -and (Get-Process spacedd -ErrorAction SilentlyContinue)) {
-    Write-Step 'Cerrando la versión en marcha (las ventanas ocultas vuelven a verse)'
+    Write-Step 'Cerrando spacedd (las ventanas ocultas vuelven a verse)'
     if (Get-CimInstance Win32_Process -Filter "Name='spacedd.exe'" | Where-Object { $_.CommandLine -match ' overlay' }) {
         Start-Process $new -ArgumentList 'overlay' -Wait
     }
@@ -87,4 +111,4 @@ if ($ConWindows -or (Get-ItemProperty $run -Name spacedd -ErrorAction SilentlyCo
 }
 
 Start-Process $exe
-Write-Step 'Listo: spacedd está en la bandeja. Alt+Shift+Espacio abre las sesiones.'
+Write-Step 'Listo: spacedd queda en la bandeja. Alt+Shift+Espacio abre las sesiones.'

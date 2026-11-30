@@ -4,18 +4,20 @@ Espacios y sesiones de trabajo para Windows 11, en segundo plano.
 
 ## Instalar
 
-Abre PowerShell en la carpeta del proyecto y ejecuta:
+Pega este comando en PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+irm https://raw.githubusercontent.com/edgarlopezcalomarde/spacedd/main/install.ps1 | iex
 ```
 
-Compila spacedd, lo copia a `%LOCALAPPDATA%\Programs\spacedd`, lo añade al menú Inicio y lo arranca: aparece un icono en la bandeja. No pide permisos de administrador, salvo que falten requisitos.
+Descarga el proyecto, compila spacedd, lo copia a `%LOCALAPPDATA%\Programs\spacedd`, lo añade al menú Inicio y lo arranca: aparece un icono en la bandeja. No pide permisos de administrador, salvo que falten requisitos.
+
+Si ya tienes una copia del proyecto, `powershell -ExecutionPolicy Bypass -File .\install.ps1` instala esa copia.
 
 - **Requisitos:** Rust y las herramientas de C++ de Visual Studio. Si faltan, el instalador las pide con `winget`; son varios GB y Windows pedirá confirmación.
-- **Arrancar con Windows:** añade `-ConWindows` al comando, o márcalo en **Ajustes → General**.
-- **Actualizar:** descarga los cambios y ejecuta el mismo comando. Cierra la versión en marcha y conserva tus sesiones.
-- **Desinstalar:** sal desde la bandeja, desmarca el arranque con Windows y borra `%LOCALAPPDATA%\Programs\spacedd` y el acceso «spacedd» del menú Inicio. Tus datos están en `%APPDATA%\spacedd`.
+- **Arrancar con Windows:** márcalo en **Ajustes → General** (o añade `-ConWindows` si instalas desde una copia).
+- **Actualizar:** ejecuta el mismo comando. Cierra la versión en marcha y conserva tus sesiones.
+- **Desinstalar:** sal desde la bandeja, desmarca el arranque con Windows y borra `%LOCALAPPDATA%\Programs\spacedd` y el acceso «spacedd» del menú Inicio. Tus datos están en `%APPDATA%\spacedd` y la compilación descargada, en `%LOCALAPPDATA%\spacedd-build` (puede borrarse).
 
 ## Atajos
 
