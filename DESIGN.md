@@ -15,7 +15,7 @@ Paleta de comandos: se busca, se elige y se entra. Sobria a propósito, porque s
 | Controles y fila elegida | `#353941` |
 | Líneas | `#3b3f47` |
 | Texto / secundario | `#e6e6e6` / `#a9adb6` |
-| Acento (foco, actual, al día, acción principal) | `#4cc2a0`, texto encima `#0d1f19` |
+| Acento azul (foco, actual, al día, acción principal) | `#5aa2ff`, texto encima `#08172e` |
 | Pendiente de guardar | `#e3b35c` |
 | Error y borrado | `#f28286` |
 | Velo sobre el escritorio | negro al 65 % |
@@ -31,6 +31,10 @@ Cuadrado redondeado con un color de la paleta de sesiones (ocho tonos claros, ti
 Columna de 96 px pegada al borde derecho, centrada en vertical, con marcas de 40 px y el nombre debajo. Las acciones (nueva, ajustes, ocultar) son casillas iguales con la marca en contorno. Un solo panel lateral de 312 px para editar (clic derecho o F2), crear o avisar. La ventana tiene tamaño fijo y se recorta a lo visible: no tapa clics ni parpadea al abrir paneles.
 
 En el dock el guardado se indica sobre la propia casilla, en la esquina de la marca: un arco que gira y, al terminar, una señal de acento con un anillo que se expande (1,4 s). Borrar o guardar no abre paneles; solo errores y advertencias.
+
+## Logo
+
+Cubo con caras azules translúcidas, aristas claras y vértices brillantes en el azul de acento. Lo dibuja `assets/logo.py` en cada tamaño: en los pequeños, caras más opacas y trazos más gruesos.
 
 ## Tipografía
 

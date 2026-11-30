@@ -403,12 +403,14 @@ pub fn focus(hwnd: Option<isize>) {
 
 /// Pone el foco en la interfaz propia, también cuando lo tiene otra app (p. ej. el
 /// navegador tras recorrer sus pestañas).
-pub fn take_focus() {
+/// `false` si no está abierta.
+pub fn take_focus() -> bool {
     let title = wide(OVERLAY_TITLE);
     let own = unsafe { FindWindowW(null(), title.as_ptr()) };
     if !own.is_null() {
         force_focus(own as isize);
     }
+    !own.is_null()
 }
 
 /// Da el foco aunque lo tenga otra app: Windows exige compartir un instante su entrada.

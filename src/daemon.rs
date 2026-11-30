@@ -7,6 +7,7 @@ use crate::capture;
 use crate::config::{self, Action, Config, SavedWindow, Scene};
 use crate::desktop;
 use crate::model::{Autosave, Model, Space};
+use crate::overlay;
 use crate::win::{self, Monitor, wide};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -689,7 +690,7 @@ impl Daemon {
         let mut data = self.tray_data();
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         data.uCallbackMessage = WM_TRAY;
-        data.hIcon = unsafe { LoadIconW(null_mut(), IDI_APPLICATION) };
+        data.hIcon = app_icon();
         copy(&mut data.szTip, "spacedd");
         unsafe { Shell_NotifyIconW(NIM_ADD, &data) };
     }
@@ -790,6 +791,28 @@ impl Daemon {
     }
 }
 
+/// El logo (icono número 1 del programa) al tamaño de la bandeja; sin él, el genérico.
+fn app_icon() -> HICON {
+    unsafe {
+        let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+        let module = GetModuleHandleW(null());
+        // El 1 es el identificador del recurso, no una dirección.
+        let icon = LoadImageW(
+            module,
+            std::ptr::without_provenance(1),
+            IMAGE_ICON,
+            width,
+            height,
+            LR_DEFAULTCOLOR,
+        );
+        if icon.is_null() {
+            LoadIconW(null_mut(), IDI_APPLICATION)
+        } else {
+            icon
+        }
+    }
+}
+
 fn copy(target: &mut [u16], text: &str) {
     let last = target.len() - 1;
     let mut n = 0;
@@ -848,12 +871,22 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
     0
 }
 
+/// Abrir spacedd otra vez muestra la interfaz de sesiones, sobre el que ya está en marcha.
+fn show_running() -> Result<(), String> {
+    // Si ya está abierta se trae al frente; abrirla otra vez la ocultaría.
+    if win::take_focus() {
+        return Ok(());
+    }
+    // La muestra este mismo proceso, que tiene permiso para tomar el foco.
+    overlay::run(false)
+}
+
 pub fn run() -> Result<(), String> {
     let (class, mutex, taskbar) = (class_name(), wide(&win::instance(r"Local\spacedd")), wide("TaskbarCreated"));
     unsafe {
         CreateMutexW(null(), 0, mutex.as_ptr());
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            return Err("spacedd ya está en ejecución".into());
+            return show_running();
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);

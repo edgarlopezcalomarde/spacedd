@@ -11,8 +11,9 @@ pub const RAISED: Color32 = Color32::from_rgb(0x35, 0x39, 0x41);
 pub const LINE: Color32 = Color32::from_rgb(0x3b, 0x3f, 0x47);
 pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xe6);
 pub const MUTED: Color32 = Color32::from_rgb(0xa9, 0xad, 0xb6);
-pub const ACCENT: Color32 = Color32::from_rgb(0x4c, 0xc2, 0xa0);
-pub const ON_ACCENT: Color32 = Color32::from_rgb(0x0d, 0x1f, 0x19);
+/// El azul del logo (assets/logo.py).
+pub const ACCENT: Color32 = Color32::from_rgb(0x5a, 0xa2, 0xff);
+pub const ON_ACCENT: Color32 = Color32::from_rgb(0x08, 0x17, 0x2e);
 pub const WARN: Color32 = Color32::from_rgb(0xe3, 0xb3, 0x5c);
 pub const DANGER: Color32 = Color32::from_rgb(0xf2, 0x82, 0x86);
 
@@ -68,7 +69,7 @@ pub fn install(ctx: &egui::Context) {
         v.window_stroke = Stroke::new(1.0, LINE);
         v.extreme_bg_color = BG;
         v.faint_bg_color = SURFACE;
-        v.selection.bg_fill = Color32::from_rgb(0x24, 0x57, 0x4b);
+        v.selection.bg_fill = Color32::from_rgb(0x22, 0x44, 0x70);
         v.selection.stroke = Stroke::new(1.0, ACCENT);
         v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
         v.hyperlink_color = ACCENT;

@@ -1,5 +1,7 @@
 # spacedd
 
+<img src="assets/spacedd.png" alt="Logo de spacedd: un cubo azul translúcido" width="96">
+
 Espacios y sesiones de trabajo para Windows 11, en segundo plano.
 
 ## Instalar
@@ -31,7 +33,7 @@ Si ya tienes una copia del proyecto, `powershell -ExecutionPolicy Bypass -File .
 | Alt+Shift+← / → | Mover el espacio visible a la otra pantalla |
 | Ctrl+Alt+Shift+R | **Emergencia:** mostrar todas las ventanas |
 
-Se cambian en los ajustes. El clic derecho en el icono de la bandeja (también entre los iconos ocultos) abre el menú; **Salir** cierra spacedd y la interfaz.
+Se cambian en los ajustes. Abrir spacedd cuando ya está en marcha muestra las sesiones. El clic derecho en el icono de la bandeja (también entre los iconos ocultos) abre el menú; **Salir** cierra spacedd y la interfaz.
 
 ## Sesiones
 
