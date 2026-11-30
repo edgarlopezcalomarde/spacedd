@@ -707,8 +707,7 @@ impl Daemon {
         let mut actions = Vec::new();
         let chosen = unsafe {
             let menu = CreatePopupMenu();
-            let spaces = CreatePopupMenu();
-            let mut item = |menu: HMENU, label: &str, checked: bool, action: Action| {
+            let mut item = |label: &str, checked: bool, action: Action| {
                 actions.push(action);
                 let label = wide(&label.replace('&', "&&"));
                 AppendMenuW(
@@ -720,20 +719,14 @@ impl Daemon {
             };
             for s in &self.config.scenes {
                 let active = self.model.scene.as_ref().is_some_and(|a| a.name == s.name);
-                item(menu, &format!("Sesión: {}", s.name), active, Action::Scene(s.name.clone()));
+                item(&format!("Sesión: {}", s.name), active, Action::Scene(s.name.clone()));
             }
             AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            for w in &self.config.workspaces {
-                let active = self.model.monitor_of(w.id).is_some_and(|m| self.model.active[m] == w.id);
-                item(spaces, &w.name, active, Action::Switch(w.id));
-            }
-            let label = wide("Espacios");
-            AppendMenuW(menu, MF_POPUP, spaces as usize, label.as_ptr());
-            item(menu, "Sesiones y ajustes…", false, Action::Overlay);
-            item(menu, "Guardar sesión…", false, Action::SaveSession);
-            item(menu, "Mostrar todas las ventanas", false, Action::Restore);
+            item("Sesiones y ajustes…", false, Action::Overlay);
+            item("Guardar sesión…", false, Action::SaveSession);
+            item("Mostrar todas las ventanas", false, Action::Restore);
             AppendMenuW(menu, MF_SEPARATOR, 0, null());
-            item(menu, "Salir", false, Action::Quit);
+            item("Salir", false, Action::Quit);
 
             let mut p = POINT { x: 0, y: 0 };
             GetCursorPos(&mut p);
