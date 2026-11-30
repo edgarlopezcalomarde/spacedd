@@ -1,4 +1,4 @@
-//! Lógica de espacios sin Win32. Se guarda tal cual en `state.toml`.
+//! Qué ventanas se ven (escritorio o sesión), sin Win32. Se guarda tal cual en `state.toml`.
 
 use crate::config::{Config, Mode};
 use serde::{Deserialize, Serialize};
@@ -7,10 +7,37 @@ use std::collections::HashSet;
 pub const MAX_MONITORS: usize = 2;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[serde(from = "Stored", into = "Stored")]
 pub enum Space {
+    Desktop,
+    Scene(String),
+}
+
+/// Cómo se escribe en el estado. `ws` es de cuando el escritorio se repartía en espacios
+/// numerados: se sigue leyendo para no perder de vista ventanas ocultas al actualizar.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Stored {
     Ws(u32),
     Scene(String),
+}
+
+impl From<Stored> for Space {
+    fn from(stored: Stored) -> Self {
+        match stored {
+            Stored::Ws(_) => Space::Desktop,
+            Stored::Scene(name) => Space::Scene(name),
+        }
+    }
+}
+
+impl From<Space> for Stored {
+    fn from(space: Space) -> Self {
+        match space {
+            Space::Desktop => Stored::Ws(0),
+            Space::Scene(name) => Stored::Scene(name),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -29,14 +56,6 @@ pub struct Window {
     pub shown_at: u32,
     #[serde(skip)]
     pub focus: u64,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Slot {
-    pub id: u32,
-    /// Pantalla según la configuración y pantalla actual (cambia al mover el espacio).
-    pub configured: u8,
-    pub monitor: u8,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -60,8 +79,6 @@ pub struct Wallpaper {
 #[serde(default)]
 pub struct Model {
     pub monitors: usize,
-    /// Espacio visible en cada pantalla.
-    pub active: [u32; MAX_MONITORS],
     /// Sesiones cuyas ventanas no llegaron a abrirse todas: al guardarlas solas se
     /// conservan las que falten.
     pub incomplete: Vec<String>,
@@ -71,7 +88,6 @@ pub struct Model {
     pub frozen: Vec<(u32, i64)>,
     pub scene: Option<ActiveScene>,
     pub wallpaper_before: Option<Wallpaper>,
-    pub spaces: Vec<Slot>,
     pub windows: Vec<Window>,
     #[serde(skip)]
     focus_count: u64,
@@ -98,24 +114,6 @@ impl Model {
 
     pub fn apply_config(&mut self, config: &Config) {
         self.incomplete.retain(|n| config.scenes.iter().any(|s| &s.name == n));
-        self.spaces = config
-            .workspaces
-            .iter()
-            .map(|w| {
-                // Un espacio movido conserva su pantalla salvo que se cambie en la configuración.
-                let moved = self.spaces.iter().find(|s| s.id == w.id && s.configured == w.monitor);
-                Slot {
-                    id: w.id,
-                    configured: w.monitor,
-                    monitor: moved.map_or(w.monitor, |s| s.monitor),
-                }
-            })
-            .collect();
-        self.spaces.sort_by_key(|s| s.id);
-        // Mover espacios puede haber dejado una pantalla vacía tras cambiar la configuración.
-        if (1..=MAX_MONITORS as u8).any(|m| !self.spaces.iter().any(|s| s.monitor == m)) {
-            self.spaces.iter_mut().for_each(|s| s.monitor = s.configured);
-        }
         if self
             .scene
             .as_ref()
@@ -123,15 +121,11 @@ impl Model {
         {
             self.scene = None;
         }
-        self.normalize();
-        let fallback = Space::Ws(self.active[0]);
         for w in &mut self.windows {
-            let exists = match &w.space {
-                Space::Ws(id) => self.spaces.iter().any(|s| s.id == *id),
-                Space::Scene(name) => config.scenes.iter().any(|s| &s.name == name),
-            };
-            if !exists {
-                w.space = fallback.clone();
+            if let Space::Scene(name) = &w.space
+                && !config.scenes.iter().any(|s| &s.name == name)
+            {
+                w.space = Space::Desktop;
             }
         }
     }
@@ -140,23 +134,6 @@ impl Model {
         self.monitors = count.clamp(1, MAX_MONITORS);
         if let Some(scene) = &mut self.scene {
             scene.monitor = scene.monitor.map(|m| m.min(self.monitors - 1));
-        }
-        self.normalize();
-    }
-
-    /// Pantalla (índice desde 0) donde se ve un espacio con las pantallas conectadas.
-    pub fn monitor_of(&self, id: u32) -> Option<usize> {
-        let slot = self.spaces.iter().find(|s| s.id == id)?;
-        Some(usize::from(slot.monitor).clamp(1, self.monitors.max(1)) - 1)
-    }
-
-    fn normalize(&mut self) {
-        for m in 0..self.monitors.max(1) {
-            if self.monitor_of(self.active[m]) != Some(m)
-                && let Some(first) = self.spaces.iter().find(|s| self.monitor_of(s.id) == Some(m))
-            {
-                self.active[m] = first.id;
-            }
         }
     }
 
@@ -186,14 +163,14 @@ impl Model {
         self.windows.iter_mut().find(|w| w.hwnd == hwnd)
     }
 
-    /// Registra una ventana nueva en el espacio que se está viendo.
-    pub fn add(&mut self, hwnd: isize, pid: u32, monitor: usize) {
+    /// Registra una ventana nueva en lo que se está viendo.
+    pub fn add(&mut self, hwnd: isize, pid: u32) {
         if self.window(hwnd).is_some() {
             return;
         }
         let space = match &self.scene {
             Some(s) => Space::Scene(s.name.clone()),
-            None => Space::Ws(self.active[monitor.min(self.monitors.max(1) - 1)]),
+            None => Space::Desktop,
         };
         self.windows.push(Window {
             hwnd,
@@ -214,15 +191,15 @@ impl Model {
     pub fn should_show(&self, window: &Window) -> bool {
         match (&self.scene, &window.space) {
             (Some(a), Space::Scene(name)) => &a.name == name,
-            (None, Space::Ws(id)) => self.monitor_of(*id).is_some_and(|m| self.active[m] == *id),
+            (None, Space::Desktop) => true,
             _ => false,
         }
     }
 
-    /// Pantalla a la que debe ir una ventana visible.
+    /// Pantalla a la que debe ir una ventana visible; `None`: se queda donde está.
     pub fn target_monitor(&self, window: &Window) -> Option<usize> {
         match &window.space {
-            Space::Ws(id) => self.monitor_of(*id),
+            Space::Desktop => None,
             Space::Scene(_) => self.scene.as_ref().and_then(|s| s.monitor),
         }
     }
@@ -236,58 +213,6 @@ impl Model {
                 (show == w.hidden).then_some((w.hwnd, show))
             })
             .collect()
-    }
-
-    pub fn switch(&mut self, id: u32) -> Option<usize> {
-        if self.scene.is_some() {
-            return None;
-        }
-        let monitor = self.monitor_of(id)?;
-        self.active[monitor] = id;
-        Some(monitor)
-    }
-
-    pub fn send(&mut self, hwnd: isize, id: u32) -> bool {
-        if self.scene.is_some() || self.monitor_of(id).is_none() {
-            return false;
-        }
-        self.window_mut(hwnd).map(|w| w.space = Space::Ws(id)).is_some()
-    }
-
-    /// La ventana se ha arrastrado a otra pantalla: pasa al espacio visible allí.
-    pub fn adopt(&mut self, hwnd: isize, monitor: usize) {
-        if self.scene.is_some() || monitor >= self.monitors {
-            return;
-        }
-        let Some(w) = self.window(hwnd) else { return };
-        if !w.hidden && self.should_show(w) && self.target_monitor(w) != Some(monitor) {
-            let space = Space::Ws(self.active[monitor]);
-            self.window_mut(hwnd).unwrap().space = space;
-        }
-    }
-
-    /// Mueve el espacio visible de `from` a la pantalla contigua. Devuelve la pantalla destino.
-    pub fn move_workspace(&mut self, from: usize, direction: i32) -> Option<usize> {
-        let to = from.checked_add_signed(direction as isize)?;
-        if self.scene.is_some() || from >= self.monitors || to >= self.monitors {
-            return None;
-        }
-        let (moving, displaced) = (self.active[from], self.active[to]);
-        let has_other = self
-            .spaces
-            .iter()
-            .any(|s| s.id != moving && self.monitor_of(s.id) == Some(from));
-        for s in &mut self.spaces {
-            if s.id == moving {
-                s.monitor = to as u8 + 1;
-            } else if s.id == displaced && !has_other {
-                // La pantalla de origen se quedaría sin espacios: se intercambian.
-                s.monitor = from as u8 + 1;
-            }
-        }
-        self.active[to] = moving;
-        self.normalize();
-        Some(to)
     }
 
     pub fn enter_scene(&mut self, name: &str, monitor: Option<usize>) {
@@ -328,24 +253,20 @@ impl Model {
         if !close {
             return vec![];
         }
-        let space = Space::Ws(self.active[scene.monitor.unwrap_or(0)]);
         let mut closing = vec![];
         for w in &mut self.windows {
             if w.space == Space::Scene(scene.name.clone()) {
-                w.space = space.clone();
+                w.space = Space::Desktop;
                 closing.push(w.hwnd);
             }
         }
         closing
     }
 
-    /// Emergencia: todo pasa al espacio visible de la pantalla en la que está.
-    pub fn gather(&mut self, monitor_of_window: impl Fn(isize) -> usize) {
+    /// Emergencia: todo pasa al escritorio.
+    pub fn gather(&mut self) {
         self.scene = None;
-        let last = self.monitors.max(1) - 1;
-        for w in &mut self.windows {
-            w.space = Space::Ws(self.active[monitor_of_window(w.hwnd).min(last)]);
-        }
+        self.windows.iter_mut().for_each(|w| w.space = Space::Desktop);
     }
 
     pub fn focused(&mut self, hwnd: isize) {
@@ -387,13 +308,13 @@ pub fn translate(r: Rect, from: Rect, to: Rect) -> Rect {
 mod tests {
     use super::*;
 
-    /// Dos pantallas; ventana 10 en la primera (espacio 1) y 20 en la segunda (espacio 6).
+    /// Dos pantallas y dos ventanas en el escritorio.
     fn model() -> Model {
         let mut m = Model::default();
         m.set_monitors(2);
         m.apply_config(&Config::default());
-        m.add(10, 1, 0);
-        m.add(20, 2, 1);
+        m.add(10, 1);
+        m.add(20, 2);
         m
     }
 
@@ -404,60 +325,13 @@ mod tests {
     }
 
     #[test]
-    fn switching_one_monitor_leaves_the_other() {
-        let mut m = model();
-        assert_eq!(m.active, [1, 6]);
-        assert_eq!(m.switch(2), Some(0));
-        assert_eq!(m.plan(), vec![(10, false)]);
-        apply(&mut m);
-        m.switch(1);
-        assert_eq!(m.plan(), vec![(10, true)]);
-    }
-
-    #[test]
-    fn send_and_drag() {
-        let mut m = model();
-        assert!(m.send(10, 7));
-        assert_eq!(m.plan(), vec![(10, false)]);
-        assert!(!m.send(10, 99));
-        m.adopt(20, 0);
-        assert_eq!(m.window(20).unwrap().space, Space::Ws(1));
-    }
-
-    #[test]
-    fn move_workspace_between_monitors() {
-        let mut m = model();
-        assert_eq!(m.move_workspace(0, -1), None);
-        assert_eq!(m.move_workspace(0, 1), Some(1));
-        assert_eq!(m.active, [2, 1]);
-        assert_eq!(m.monitor_of(1), Some(1));
-        assert_eq!(m.plan(), vec![(20, false)]);
-        // Sobrevive a una recarga de la configuración.
-        m.apply_config(&Config::default());
-        assert_eq!(m.monitor_of(1), Some(1));
-    }
-
-    #[test]
-    fn moving_the_only_workspace_swaps() {
-        let mut config = Config::default();
-        config.workspaces.retain(|w| w.id == 1 || w.id == 6);
-        let mut m = Model::default();
-        m.set_monitors(2);
-        m.apply_config(&config);
-        m.move_workspace(0, 1);
-        assert_eq!(m.active, [6, 1]);
-    }
-
-    #[test]
     fn scene_hides_everything_and_restores_layout() {
         let mut m = model();
         m.enter_scene("reunion", Some(1));
         assert_eq!(m.plan(), vec![(10, false), (20, false)]);
         apply(&mut m);
-        m.add(30, 3, 0);
+        m.add(30, 3);
         assert_eq!(m.window(30).unwrap().space, Space::Scene("reunion".into()));
-        assert_eq!(m.switch(2), None, "bloqueado durante la escena");
-        assert!(!m.send(30, 1));
         assert!(m.exit_scene(false).is_empty());
         assert_eq!(m.plan(), vec![(10, true), (20, true), (30, false)]);
     }
@@ -467,19 +341,20 @@ mod tests {
         let mut m = model();
         m.enter_scene("reunion", Some(1));
         apply(&mut m);
-        m.add(30, 3, 1);
+        m.add(30, 3);
         assert_eq!(m.exit_scene(true), vec![30]);
         assert!(m.should_show(m.window(30).unwrap()));
     }
 
     #[test]
-    fn saving_the_current_space_and_renaming_it() {
+    fn saving_what_is_visible_and_renaming_it() {
         let mut m = model();
-        m.switch(2);
+        m.enter_scene("otra", None);
         apply(&mut m);
+        m.add(30, 3);
         m.adopt_into("nueva");
-        assert_eq!(m.window(20).unwrap().space, Space::Scene("nueva".into()));
-        assert_eq!(m.window(10).unwrap().space, Space::Ws(1), "lo oculto no entra");
+        assert_eq!(m.window(30).unwrap().space, Space::Scene("nueva".into()));
+        assert_eq!(m.window(10).unwrap().space, Space::Desktop, "lo oculto no entra");
         assert!(m.plan().is_empty(), "guardar no mueve ni oculta nada");
         m.rename_scene("nueva", "demo");
         assert_eq!(m.scene.as_ref().unwrap().name, "demo");
@@ -487,27 +362,24 @@ mod tests {
     }
 
     #[test]
-    fn unplug_and_replug_monitor() {
+    fn gather_shows_everything() {
         let mut m = model();
-        m.set_monitors(1);
-        assert_eq!(m.plan(), vec![(20, false)]);
+        m.enter_scene("reunion", None);
         apply(&mut m);
-        m.switch(6);
-        assert_eq!(m.plan(), vec![(10, false), (20, true)]);
-        apply(&mut m);
-        m.set_monitors(2);
-        assert_eq!(m.active, [1, 6]);
-        assert_eq!(m.plan(), vec![(10, true)]);
+        m.gather();
+        assert_eq!(m.plan(), vec![(10, true), (20, true)]);
+        assert!(m.windows.iter().all(|w| m.should_show(w)));
     }
 
     #[test]
-    fn gather_shows_everything() {
-        let mut m = model();
-        m.switch(2);
-        apply(&mut m);
-        m.gather(|_| 0);
-        assert_eq!(m.plan(), vec![(10, true)]);
-        assert!(m.windows.iter().all(|w| m.should_show(w)));
+    fn reads_the_state_of_numbered_workspaces() {
+        let old = "monitors = 1\nactive = [1, 0]\n[[spaces]]\nid = 1\nconfigured = 1\nmonitor = 1\n\
+                   [[windows]]\nhwnd = 7\npid = 8\nhidden = true\n[windows.space]\nws = 3\n\
+                   [[windows]]\nhwnd = 9\npid = 8\nhidden = true\n[windows.space]\nscene = \"a\"\n";
+        let m: Model = toml::from_str(old).unwrap();
+        // La del espacio 3, antes oculta, vuelve a verse en el escritorio.
+        assert_eq!(m.windows[0].space, Space::Desktop);
+        assert_eq!(m.plan(), vec![(7, true)]);
     }
 
     #[test]
@@ -544,16 +416,16 @@ mod tests {
         config.scenes[1].keep_running = true;
         let mut m = model();
         // Escritorio (1), sesión que se congela (2 y 3) y sesión que no (4).
-        m.add(1, 100, 0);
+        m.add(1, 100);
         m.enter_scene("reunion", None);
-        m.add(2, 200, 0);
-        m.add(3, 300, 0);
+        m.add(2, 200);
+        m.add(3, 300);
         let (idle, _) = m.processes_by_use(&config);
         assert!(idle.is_empty(), "lo que se ve no se congela");
         m.enter_scene("viva", None);
-        m.add(4, 400, 0);
+        m.add(4, 400);
         // El proceso 300 tiene además una ventana en esta sesión: está en uso.
-        m.add(5, 300, 0);
+        m.add(5, 300);
         m.exit_scene(false);
         let (idle, busy) = m.processes_by_use(&config);
         assert_eq!(idle, HashSet::from([200]));
@@ -575,7 +447,7 @@ mod tests {
         let text = toml::to_string(&m).unwrap();
         let back: Model = toml::from_str(&text).unwrap();
         assert_eq!(back.windows.len(), 2);
-        assert_eq!(back.windows[1].space, Space::Ws(6));
+        assert_eq!(back.windows[1].space, Space::Desktop);
         assert_eq!(back.scene.unwrap().name, "reunion");
     }
 

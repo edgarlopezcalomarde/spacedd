@@ -1,4 +1,4 @@
-//! Columna izquierda: el detalle de la sesión elegida o del espacio sin sesión.
+//! Columna izquierda: el detalle de la sesión elegida o del escritorio.
 
 use super::{Overlay, Pick, Request, mark, new_name_id, session_name_id};
 use crate::capture;
@@ -157,7 +157,7 @@ impl Overlay {
                 }
             }
             None => {
-                ui.heading("Espacio sin sesión");
+                ui.heading("Escritorio");
                 muted(ui, "Ponle nombre a lo que tienes abierto para volver a ello cuando quieras.");
             }
         }
@@ -176,7 +176,7 @@ impl Overlay {
         section(ui, "Abierto ahora");
         match &self.live {
             None => muted(ui, "Mirando las ventanas…"),
-            Some(live) if live.windows.is_empty() => muted(ui, "No hay ventanas abiertas en este espacio."),
+            Some(live) if live.windows.is_empty() => muted(ui, "No hay ventanas abiertas."),
             Some(live) => {
                 for item in &live.windows {
                     ui.horizontal(|ui| {

@@ -216,7 +216,7 @@ impl Daemon {
             return false;
         }
         let pid = win::pid(hwnd);
-        self.model.add(hwnd, pid, win::slot_of(hwnd, &self.monitors));
+        self.model.add(hwnd, pid);
         if self.model.scene.is_none() {
             return false;
         }
@@ -245,26 +245,13 @@ impl Daemon {
 
     /// Pone el modelo al día con la realidad antes de ejecutar una orden.
     fn refresh(&mut self) {
-        let monitors_changed = self.check_monitors();
+        self.check_monitors();
         let now = win::now();
         let settled = |shown_at: u32| now.wrapping_sub(shown_at) > SETTLE_MS;
         // Fuera: ventanas cerradas y las que la propia app ocultó (p. ej. a la bandeja).
         self.model
             .windows
             .retain(|w| win::exists(w.hwnd, w.pid) && (w.hidden || win::visible(w.hwnd) || !settled(w.shown_at)));
-        // Tras un cambio de pantallas, Windows recoloca ventanas: no se interpreta como arrastre.
-        if !monitors_changed {
-            let moved: Vec<_> = self
-                .model
-                .windows
-                .iter()
-                .filter(|w| !w.hidden && settled(w.shown_at))
-                .map(|w| w.hwnd)
-                .collect();
-            for hwnd in moved {
-                self.model.adopt(hwnd, win::slot_of(hwnd, &self.monitors));
-            }
-        }
         for hwnd in win::list_windows() {
             self.add(hwnd);
         }
@@ -467,12 +454,6 @@ impl Daemon {
                     self.save();
                 }
             }
-            EVENT_SYSTEM_MOVESIZEEND => {
-                if self.model.window(hwnd).is_some() && !self.check_monitors() {
-                    self.model.adopt(hwnd, win::slot_of(hwnd, &self.monitors));
-                    self.save();
-                }
-            }
             _ => {
                 if let Some(w) = self.model.window(hwnd) {
                     // Un evento anterior a nuestra ocultación no significa que haya reaparecido.
@@ -494,21 +475,12 @@ impl Daemon {
     /// Una ventana oculta se ha mostrado sola.
     fn reappeared(&mut self, hwnd: isize) {
         let in_scene = self.model.scene.is_some();
-        let slot = win::slot_of(hwnd, &self.monitors);
         let Some(w) = self.model.window_mut(hwnd) else { return };
         w.hidden = false;
         if !in_scene {
-            // Se salta a su espacio.
+            // La han vuelto a mostrar: pasa a ser del escritorio.
             std::mem::take(&mut w.owned).into_iter().for_each(|o| win::show(o, true));
-            match w.space.clone() {
-                Space::Ws(id) => {
-                    self.model.switch(id);
-                }
-                Space::Scene(_) => {
-                    let space = Space::Ws(self.model.active[slot]);
-                    self.model.window_mut(hwnd).unwrap().space = space;
-                }
-            }
+            w.space = Space::Desktop;
             self.model.focused(hwnd);
         }
         // En una escena, `sync` la vuelve a ocultar.
@@ -665,47 +637,8 @@ impl Daemon {
             Action::Restore => {
                 self.refresh();
                 self.claim = None;
-                let monitors = &self.monitors;
-                self.model.gather(|hwnd| win::slot_of(hwnd, monitors));
+                self.model.gather();
                 self.sync(vec![]);
-            }
-            // El resto cambia la disposición y está bloqueado durante una sesión.
-            _ if self.model.scene.is_some() => {}
-            Action::Switch(id) => {
-                self.refresh();
-                if let Some(monitor) = self.model.switch(id) {
-                    self.sync(vec![]);
-                    self.focus(monitor);
-                }
-            }
-            Action::Send(id) => {
-                let hwnd = win::foreground();
-                self.refresh();
-                let from = win::slot_of(hwnd, &self.monitors);
-                if self.model.send(hwnd, id) {
-                    self.sync(vec![hwnd]);
-                    self.focus(from);
-                }
-            }
-            Action::Assign(hwnd, id) => {
-                self.refresh();
-                if self.model.send(hwnd, id) {
-                    self.sync(vec![hwnd]);
-                }
-            }
-            Action::Move(direction) => {
-                let foreground = win::foreground();
-                self.refresh();
-                let from = if self.model.window(foreground).is_some() {
-                    win::slot_of(foreground, &self.monitors)
-                } else {
-                    win::cursor_slot(&self.monitors)
-                };
-                if let Some(to) = self.model.move_workspace(from, direction) {
-                    let all = self.model.windows.iter().map(|w| w.hwnd).collect();
-                    self.sync(all);
-                    self.focus(to);
-                }
             }
         }
     }
@@ -1019,7 +952,6 @@ pub fn run() -> Result<(), String> {
     unsafe {
         for (min, max) in [
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
-            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_OBJECT_DESTROY, EVENT_OBJECT_SHOW),
             (EVENT_OBJECT_UNCLOAKED, EVENT_OBJECT_UNCLOAKED),
         ] {

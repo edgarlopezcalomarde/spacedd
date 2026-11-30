@@ -80,12 +80,9 @@ enum Request {
     PickImage(u64, mark::Use),
 }
 
+/// La vista de ajustes, cuando está abierta.
 #[derive(PartialEq, Clone, Copy)]
-enum Settings {
-    Spaces,
-    Windows,
-    Hotkeys,
-}
+struct Settings;
 
 struct Overlay {
     config: Config,
@@ -830,7 +827,7 @@ impl Overlay {
                 "Ajustes"
             };
             if ui.button(label).clicked() {
-                self.show_settings(self.settings.is_none().then_some(Settings::Spaces));
+                self.show_settings(self.settings.is_none().then_some(Settings));
             }
         });
     }
@@ -949,7 +946,7 @@ impl Overlay {
                 Some(_) => theme::status(ui, theme::WARN, false, &format!("{name}: con cambios sin guardar")),
             }
         } else {
-            theme::status(ui, theme::MUTED, false, "Este espacio no pertenece a ninguna sesión");
+            theme::status(ui, theme::MUTED, false, "No estás en ninguna sesión");
         }
     }
 

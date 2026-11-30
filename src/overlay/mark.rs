@@ -345,7 +345,7 @@ pub fn paint(painter: &egui::Painter, rect: Rect, scene: &Scene, images: &mut Im
     }
 }
 
-/// Marca del espacio sin sesión.
+/// Marca del escritorio (fuera de las sesiones).
 pub fn paint_desktop(painter: &egui::Painter, rect: Rect) {
     painter.rect(
         rect,

@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::BOOL;
 
-/// La interfaz propia: no pertenece a ningún espacio ni se guarda en sesiones.
+/// La interfaz propia: ni se oculta ni se guarda en sesiones.
 pub const OVERLAY_TITLE: &str = "spacedd — Sesiones";
 
 /// Nombre de un objeto de la instancia. Con `SPACEDD_DIR` (pruebas) es distinto, para
@@ -255,7 +255,7 @@ pub fn exists(hwnd: isize, owner: u32) -> bool {
     unsafe { IsWindow(handle(hwnd)) != 0 && pid(hwnd) == owner }
 }
 
-/// ¿Es una ventana de aplicación que un espacio de trabajo debe gestionar?
+/// ¿Es una ventana de aplicación que spacedd debe gestionar?
 pub fn manageable(hwnd: isize) -> bool {
     app_window(hwnd) && !out_of_reach(pid(hwnd))
 }

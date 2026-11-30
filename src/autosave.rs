@@ -104,10 +104,10 @@ mod tests {
         let mut model = Model::default();
         model.set_monitors(1);
         model.enter_scene("a", None);
-        model.add(1, 10, 0);
+        model.add(1, 10);
         assert_eq!(left_behind(&model, "a"), None);
         model.enter_scene("b", None);
-        model.add(2, 20, 0);
+        model.add(2, 20);
         assert_eq!(left_behind(&model, "a"), Some(vec![(1, 10)]));
     }
 }

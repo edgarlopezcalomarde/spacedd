@@ -21,9 +21,6 @@ const HELP: &str = "uso: spacedd                    inicia en segundo plano
      spacedd open <sesión>      entra en una sesión
      spacedd session <sesión>   entra o sale de una sesión
      spacedd leave              vuelve al escritorio normal
-     spacedd switch <n>         va al espacio n
-     spacedd send <n>           envía la ventana activa al espacio n
-     spacedd move left|right    mueve el espacio visible a la otra pantalla
      spacedd restore            muestra todas las ventanas
      spacedd reload | quit";
 

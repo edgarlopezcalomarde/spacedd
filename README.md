@@ -2,7 +2,7 @@
 
 <img src="assets/spacedd.png" alt="Logo de spacedd: un cubo azul translúcido" width="96">
 
-Espacios y sesiones de trabajo para Windows 11, en segundo plano.
+Sesiones de trabajo para Windows 11, en segundo plano.
 
 ## Instalar
 
@@ -28,9 +28,6 @@ Si ya tienes una copia del proyecto, `powershell -ExecutionPolicy Bypass -File .
 | Alt+Shift+Espacio | Mostrar u ocultar las sesiones |
 | Alt+Shift+S | Si está cerrado: abre y guarda la sesión actual (o pide nombre). Si está abierto: lo cierra. En modo dock solo lo muestra u oculta |
 | Alt+Shift+F1..F12 | Entrar o salir de una sesión |
-| Alt+1..9 | Ir al espacio (1-5 pantalla izquierda, 6-9 derecha) |
-| Alt+Shift+1..9 | Enviar la ventana activa a un espacio |
-| Alt+Shift+← / → | Mover el espacio visible a la otra pantalla |
 | Ctrl+Alt+Shift+R | **Emergencia:** mostrar todas las ventanas |
 
 Se cambian en los ajustes. Abrir spacedd cuando ya está en marcha muestra las sesiones. El clic derecho en el icono de la bandeja (también entre los iconos ocultos) abre el menú; **Salir** cierra spacedd y la interfaz.
@@ -96,7 +93,6 @@ Todo se despierta al salir de spacedd, apagar o usar «Mostrar todas las ventana
 
 ```
 spacedd overlay | save | open <sesión> | session <sesión> | leave
-spacedd switch <n> | send <n> | move left|right
 spacedd restore | reload | quit
 ```
 
@@ -104,6 +100,6 @@ spacedd restore | reload | quit
 
 ## Datos
 
-`%APPDATA%\spacedd\config.toml` (espacios, sesiones, atajos) y `state.toml` (qué ventana está en cada sitio). Las asignaciones de ventanas abiertas sobreviven a reiniciar spacedd, no a reiniciar el equipo; las sesiones guardadas sí.
+`%APPDATA%\spacedd\config.toml` (sesiones, atajos y ajustes) y `state.toml` (qué ventana está en cada sitio). Las asignaciones de ventanas abiertas sobreviven a reiniciar spacedd, no a reiniciar el equipo; las sesiones guardadas sí.
 
 Para pruebas: `SPACEDD_DIR` cambia la carpeta de datos (y permite otra instancia a la vez) y `SPACEDD_ONLY` limita todo a ventanas cuyo título contenga ese texto.

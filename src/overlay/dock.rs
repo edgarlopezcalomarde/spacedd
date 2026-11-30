@@ -510,7 +510,7 @@ impl Overlay {
         }
         if settings.clicked() {
             self.panel = None;
-            self.show_settings(Some(Settings::Hotkeys));
+            self.show_settings(Some(Settings));
         }
         y += item + space;
 

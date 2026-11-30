@@ -20,7 +20,10 @@ pub struct Config {
     #[serde(skip_serializing_if = "DockSize::is_default")]
     pub dock_size: DockSize,
     pub hotkeys: Hotkeys,
-    pub workspaces: Vec<Workspace>,
+    /// Sin uso desde que se quitaron los espacios numerados; se admite para no invalidar
+    /// configuraciones que aún los tienen.
+    #[serde(skip_serializing)]
+    pub workspaces: Vec<toml::Value>,
     pub scenes: Vec<Scene>,
 }
 
@@ -74,15 +77,6 @@ pub fn parse_color(text: &str) -> Option<[u8; 3]> {
         .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
     Some([part(0)?, part(2)?, part(4)?])
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Workspace {
-    pub id: u32,
-    pub name: String,
-    /// 1 = pantalla izquierda, 2 = derecha.
-    pub monitor: u8,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -168,18 +162,11 @@ pub struct App {
     pub args: String,
 }
 
-/// `switch` y `send` son modificadores a los que se añade el número del espacio.
+/// Sin `deny_unknown_fields`: las configuraciones antiguas traen atajos de funciones que
+/// ya no existen.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Hotkeys {
-    pub switch: String,
-    pub send: String,
-    pub move_left: String,
-    pub move_right: String,
-    /// Sin uso desde que se quitó la barra de espacios; se admite para no invalidar
-    /// configuraciones que ya lo tienen.
-    #[serde(skip_serializing)]
-    pub widget: String,
     pub restore: String,
     pub overlay: String,
     pub save: String,
@@ -188,11 +175,6 @@ pub struct Hotkeys {
 impl Default for Hotkeys {
     fn default() -> Self {
         Self {
-            switch: "Alt".into(),
-            send: "Alt+Shift".into(),
-            move_left: "Alt+Shift+Left".into(),
-            move_right: "Alt+Shift+Right".into(),
-            widget: String::new(),
             restore: "Ctrl+Alt+Shift+R".into(),
             overlay: "Alt+Shift+Space".into(),
             save: "Alt+Shift+S".into(),
@@ -207,13 +189,7 @@ impl Default for Config {
             animations: true,
             dock_size: DockSize::default(),
             hotkeys: Hotkeys::default(),
-            workspaces: (1..=9)
-                .map(|id| Workspace {
-                    id,
-                    name: id.to_string(),
-                    monitor: if id <= 5 { 1 } else { 2 },
-                })
-                .collect(),
+            workspaces: Vec::new(),
             scenes: vec![Scene {
                 name: "reunion".into(),
                 hotkey: "Alt+Shift+F1".into(),
@@ -227,11 +203,6 @@ impl Default for Config {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
-    Switch(u32),
-    Send(u32),
-    /// -1 = izquierda, 1 = derecha.
-    Move(i32),
-    Assign(isize, u32),
     /// Entra en una sesión o, si ya está activa, sale de ella.
     Scene(String),
     Open(String),
@@ -252,14 +223,6 @@ pub fn parse_command(text: &str) -> Option<Action> {
     let (cmd, rest) = text.trim().split_once(' ').unwrap_or((text.trim(), ""));
     let rest = rest.trim();
     Some(match cmd {
-        "switch" => Action::Switch(rest.parse().ok()?),
-        "send" => Action::Send(rest.parse().ok()?),
-        "move" if rest == "left" => Action::Move(-1),
-        "move" if rest == "right" => Action::Move(1),
-        "assign" => {
-            let (hwnd, ws) = rest.split_once(' ')?;
-            Action::Assign(hwnd.parse().ok()?, ws.parse().ok()?)
-        }
         "session" | "scene" if !rest.is_empty() => Action::Scene(rest.into()),
         "open" if !rest.is_empty() => Action::Open(rest.into()),
         "leave" if rest.is_empty() => Action::Leave,
@@ -340,16 +303,7 @@ impl Config {
     pub fn bindings(&self) -> Result<Vec<Binding>, String> {
         let h = &self.hotkeys;
         let mut wanted = Vec::new();
-        for w in self.workspaces.iter().filter(|w| w.id <= 9) {
-            for (prefix, action) in [(&h.switch, Action::Switch(w.id)), (&h.send, Action::Send(w.id))] {
-                if !prefix.trim().is_empty() {
-                    wanted.push((format!("{prefix}+{}", w.id), action));
-                }
-            }
-        }
         wanted.extend([
-            (h.move_left.clone(), Action::Move(-1)),
-            (h.move_right.clone(), Action::Move(1)),
             (h.restore.clone(), Action::Restore),
             (h.overlay.clone(), Action::Overlay),
             (h.save.clone(), Action::SaveSession),
@@ -372,20 +326,6 @@ impl Config {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        let mut ids = HashSet::new();
-        for w in &self.workspaces {
-            if w.id == 0 || !ids.insert(w.id) {
-                return Err(format!("número de espacio no válido o repetido: {}", w.id));
-            }
-            if !(1..=2).contains(&w.monitor) {
-                return Err(format!("espacio {}: la pantalla debe ser 1 o 2", w.id));
-            }
-        }
-        for m in 1..=2 {
-            if !self.workspaces.iter().any(|w| w.monitor == m) {
-                return Err(format!("la pantalla {m} necesita al menos un espacio"));
-            }
-        }
         let mut names = HashSet::new();
         for s in &self.scenes {
             if s.name.is_empty() || s.name != s.name.trim() || s.name.contains(char::is_control) || !names.insert(&s.name) {
@@ -531,11 +471,19 @@ mod tests {
     }
 
     #[test]
-    fn accepts_the_removed_widget_hotkey() {
-        let old: Config = toml::from_str("[hotkeys]\nwidget = \"Alt+Shift+W\"").unwrap();
-        assert!(old.bindings().unwrap().iter().all(|b| b.text != "Alt+Shift+W"));
-        assert!(!toml::to_string_pretty(&old).unwrap().contains("widget"));
-        assert_eq!(parse_command("widget"), None);
+    fn accepts_settings_of_removed_features() {
+        let old = "[hotkeys]\nwidget = \"Alt+Shift+W\"\nswitch = \"Alt\"\nsend = \"Alt+Shift\"\n\
+                   [[workspaces]]\nid = 1\nname = \"1\"\nmonitor = 1\n";
+        let old: Config = toml::from_str(old).unwrap();
+        old.validate().unwrap();
+        assert!(old.bindings().unwrap().iter().all(|b| !b.text.starts_with("Alt+1")));
+        let text = toml::to_string_pretty(&old).unwrap();
+        for gone in ["widget", "switch", "workspaces"] {
+            assert!(!text.contains(gone), "{gone}");
+        }
+        for command in ["widget", "switch 1", "send 2", "move left", "assign 1 2"] {
+            assert_eq!(parse_command(command), None, "{command}");
+        }
     }
 
     #[test]
@@ -557,7 +505,7 @@ mod tests {
         c.scenes[0].urls = vec!["--load-extension=x".into()];
         assert!(c.validate().is_err());
         let mut c = Config::default();
-        c.scenes[0].hotkey = "Alt+1".into();
+        c.scenes[0].hotkey = "Alt+Shift+Space".into();
         assert!(c.validate().is_err(), "atajo repetido");
         let mut c = Config::default();
         c.scenes[0].windows = vec![SavedWindow {
@@ -567,21 +515,14 @@ mod tests {
             ..SavedWindow::default()
         }];
         assert!(c.validate().is_err());
-        let mut c = Config::default();
-        c.workspaces.retain(|w| w.monitor == 1);
-        assert!(c.validate().is_err());
     }
 
     #[test]
     fn commands() {
-        assert_eq!(parse_command("switch 3"), Some(Action::Switch(3)));
         assert_eq!(
             parse_command("scene demo cliente"),
             Some(Action::Scene("demo cliente".into()))
         );
-        assert_eq!(parse_command("assign 1234 2"), Some(Action::Assign(1234, 2)));
-        assert_eq!(parse_command("move left"), Some(Action::Move(-1)));
-        assert_eq!(parse_command("switch x"), None);
         assert_eq!(parse_command("quit now"), None);
         assert_eq!(
             parse_command("rename a b\tc d"),

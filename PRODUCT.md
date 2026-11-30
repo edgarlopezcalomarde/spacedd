@@ -16,7 +16,7 @@ Una sola persona (su autor) que trabaja con dos pantallas y muchísimas ventanas
 
 ## Product Purpose
 
-Organizar ventanas y pestañas en espacios y sesiones de trabajo, y cambiar entre ellos al instante. Éxito: abrir el overlay, ver en qué sesión se está, saltar a otra o guardar la actual sin pensar.
+Organizar ventanas y pestañas en sesiones de trabajo, y cambiar entre ellos al instante. Éxito: abrir el overlay, ver en qué sesión se está, saltar a otra o guardar la actual sin pensar.
 
 ## Positioning
 
@@ -24,7 +24,7 @@ Una sesión se crea a partir de lo que ya está abierto (programas, pestañas y 
 
 ## Operating Context
 
-Se usa en mitad del trabajo y a veces con la pantalla compartida en una reunión. El overlay se muestra y oculta con un atajo, encima de lo que haya. A la derecha va la lista de sesiones, con la actual destacada, o indicando que el espacio actual no pertenece a ninguna.
+Se usa en mitad del trabajo y a veces con la pantalla compartida en una reunión. El overlay se muestra y oculta con un atajo, encima de lo que haya. A la derecha va la lista de sesiones, con la actual destacada, o indicando que se está en el escritorio, fuera de todas.
 
 ## Capabilities and Constraints
 
