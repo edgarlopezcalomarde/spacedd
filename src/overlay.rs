@@ -25,10 +25,10 @@ use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const NOTICE: Duration = Duration::from_secs(4);
-const FADE_IN: f32 = 0.12;
-const FADE_OUT: f32 = 0.08;
+const FADE_IN: f32 = 0.24;
+const FADE_OUT: f32 = 0.18;
 /// Cambios dentro de la interfaz: panel del dock y sesión señalada.
-const SWAP: f32 = 0.1;
+const SWAP: f32 = 0.2;
 const HEADER: f32 = 60.0;
 const FOOTER: f32 = 56.0;
 const LIST: f32 = 300.0;
@@ -111,13 +111,15 @@ struct Overlay {
     editing: bool,
     focus: Option<Id>,
     frames: u32,
-    shown: Instant,
-    closing: Option<Instant>,
+    /// Segundos de la entrada en curso y, al cerrar, de la salida.
+    entry: f32,
+    closing: Option<f32>,
+    /// Vista que se está desvaneciendo: sus segundos y los ajustes que se verán después.
+    leaving: Option<(f32, Option<Settings>)>,
     done: bool,
-    animate: bool,
     /// (dock, ajustes) a la vista y desde cuándo, para animar la entrada de cada una.
     view: (bool, bool),
-    view_since: Instant,
+    view_age: f32,
     /// Último panel del dock mostrado, que sigue dibujándose mientras se desvanece.
     side: Option<(Option<Panel>, f32)>,
     autostart: bool,
@@ -173,12 +175,6 @@ pub fn run(save: bool) -> Result<(), String> {
         Box::new(move |cc| Ok(Box::new(Overlay::new(&cc.egui_ctx, save)))),
     )
     .map_err(|e| e.to_string())
-}
-
-fn animations_enabled() -> bool {
-    let mut on = 1i32;
-    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
-    on != 0
 }
 
 /// Hueco a la izquierda de cada fila para la marca de la sesión.
@@ -313,12 +309,12 @@ impl Overlay {
             editing: false,
             focus: None,
             frames: 0,
-            shown: Instant::now(),
+            entry: 0.0,
             closing: None,
+            leaving: None,
             done: false,
-            animate: animations_enabled(),
             view: (false, false),
-            view_since: Instant::now(),
+            view_age: 0.0,
             side: None,
             autostart: win::autostart(),
             monitor: win::cursor_monitor(&win::monitors()),
@@ -330,8 +326,7 @@ impl Overlay {
         };
         overlay.new_name = overlay.suggested_name();
         overlay.view = (overlay.docked(), false);
-        let swap = if overlay.animate { SWAP } else { 0.0 };
-        ctx.all_styles_mut(|style| style.animation_time = swap);
+        overlay.apply_animations(ctx);
         if !overlay.docked() {
             overlay.focus = Some(search_id());
         }
@@ -646,6 +641,16 @@ impl Overlay {
         }
     }
 
+    /// Abre o cierra los ajustes. En modo dock cambia la ventana entera, así que la vista
+    /// actual se desvanece antes.
+    fn show_settings(&mut self, target: Option<Settings>) {
+        if self.config.mode == Mode::Dock {
+            self.leaving = Some((0.0, target));
+        } else {
+            self.settings = target;
+        }
+    }
+
     fn dirty(&self) -> bool {
         self.config != self.persisted && self.rejected.as_ref() != Some(&self.config)
     }
@@ -653,7 +658,7 @@ impl Overlay {
     fn close(&mut self) {
         // Cortar la lectura de pestañas dejaría el navegador en otra pestaña.
         if self.saving.is_none() && self.closing.is_none() {
-            self.closing = Some(Instant::now());
+            self.closing = Some(0.0);
         }
     }
 
@@ -724,8 +729,12 @@ impl Overlay {
     fn keyboard(&mut self, ctx: &egui::Context) -> Option<Request> {
         let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if pressed(Modifiers::NONE, Key::Escape) {
-            if self.panel.take().is_none() && self.settings.take().is_none() {
-                self.close();
+            if self.panel.take().is_none() {
+                if self.settings.is_some() {
+                    self.show_settings(None);
+                } else {
+                    self.close();
+                }
             }
             return None;
         }
@@ -797,7 +806,7 @@ impl Overlay {
                 "Ajustes"
             };
             if ui.button(label).clicked() {
-                self.settings = self.settings.is_none().then_some(Settings::Spaces);
+                self.show_settings(self.settings.is_none().then_some(Settings::Spaces));
             }
         });
     }
@@ -1021,7 +1030,7 @@ impl Overlay {
     fn palette(&mut self, ui: &mut egui::Ui, t: f32) -> (Option<Request>, bool) {
         let screen = ui.max_rect();
         let size = vec2((screen.width() - 48.0).min(960.0), (screen.height() - 48.0).min(620.0));
-        let panel = Rect::from_center_size(screen.center() + vec2(0.0, (1.0 - t) * 12.0), size);
+        let panel = Rect::from_center_size(screen.center() + vec2(0.0, (1.0 - t) * 18.0), size);
         let outside = ui.interact(screen, Id::unique("backdrop"), egui::Sense::click());
         ui.interact(panel, Id::unique("panel"), egui::Sense::click());
         ui.painter()
@@ -1037,28 +1046,54 @@ impl Overlay {
         ui.painter().add(shadow.as_shape(panel, radius));
         ui.painter()
             .rect(panel, radius, theme::BG, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);
-        ui.multiply_opacity(self.eased(self.view_since, FADE_IN));
+        ui.multiply_opacity(ease(self.progress(self.view_age, FADE_IN)));
         (self.body(ui, panel), outside.clicked())
     }
 
-    /// Avance de una transición que empezó en `since`, con salida cúbica.
-    fn eased(&self, since: Instant, duration: f32) -> f32 {
-        if self.animate {
-            ease(since.elapsed().as_secs_f32() / duration)
+    /// Duración de las transiciones propias de egui según el ajuste.
+    fn apply_animations(&self, ctx: &egui::Context) {
+        let swap = if self.config.animations { SWAP } else { 0.0 };
+        ctx.all_styles_mut(|style| style.animation_time = swap);
+    }
+
+    /// Fracción recorrida de una transición que lleva `age` segundos.
+    fn progress(&self, age: f32, duration: f32) -> f32 {
+        if self.config.animations {
+            (age / duration).min(1.0)
         } else {
             1.0
         }
     }
 
-    /// Opacidad de la transición; cierra el proceso cuando termina la salida.
-    fn fade(&mut self, ctx: &egui::Context) -> f32 {
+    /// Hace avanzar las transiciones un fotograma.
+    fn advance(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.done {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.close();
         }
-        let (t, running) = match self.closing {
-            Some(at) => {
-                let t = 1.0 - self.eased(at, FADE_OUT);
+        // Con tope por fotograma: uno lento (el primero, sobre todo) no se salta la animación.
+        let step = ctx.input(|i| i.stable_dt).min(1.0 / 45.0);
+        self.entry += step;
+        self.view_age += step;
+        if let Some(age) = &mut self.closing {
+            *age += step;
+        }
+        if let Some((age, target)) = self.leaving {
+            if self.progress(age + step, FADE_OUT) >= 1.0 {
+                self.leaving = None;
+                self.settings = target;
+            } else {
+                self.leaving = Some((age + step, target));
+            }
+        }
+    }
+
+    /// Opacidad del fotograma; cierra el proceso cuando termina la salida.
+    fn fade(&mut self, ctx: &egui::Context) -> f32 {
+        let out = |age| 1.0 - ease_in_out(self.progress(age, FADE_OUT));
+        let t = match (self.closing, self.leaving) {
+            (Some(age), _) => {
+                let t = out(age);
                 if t <= 0.0 && !self.done {
                     if self.dirty() {
                         self.persist();
@@ -1066,18 +1101,23 @@ impl Overlay {
                     self.done = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-                (t, true)
+                t
             }
-            None => {
-                let t = self.eased(self.shown, FADE_IN);
-                (t, t < 1.0 || self.eased(self.view_since, FADE_IN) < 1.0)
-            }
+            (None, Some((age, _))) => out(age),
+            (None, None) => ease(self.progress(self.entry, FADE_IN)),
         };
-        if running {
+        let entering = self.progress(self.entry.min(self.view_age), FADE_IN) < 1.0;
+        if entering || self.closing.is_some() || self.leaving.is_some() {
             ctx.request_repaint();
         }
         t
     }
+}
+
+/// Arranca y frena con suavidad.
+fn ease_in_out(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
 }
 
 fn ease(x: f32) -> f32 {
@@ -1095,18 +1135,21 @@ impl eframe::App for Overlay {
         let first = self.frames < 2;
         if first {
             self.frames += 1;
-            self.shown = Instant::now();
             ctx.request_repaint();
         }
         self.tick(&ctx);
+        self.advance(&ctx);
+        if first {
+            self.entry = 0.0;
+        }
         let view = (self.docked(), self.settings.is_some());
         if view != self.view {
             // Entre dock y panel completo cambia la ventana: se repite la entrada entera.
             if view.0 != self.view.0 {
-                self.shown = Instant::now();
+                self.entry = 0.0;
             }
             self.view = view;
-            self.view_since = Instant::now();
+            self.view_age = 0.0;
         }
         self.place(&ctx, first);
         let t = self.fade(&ctx);
@@ -1139,6 +1182,15 @@ impl eframe::App for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transitions_start_and_end_where_they_should() {
+        for curve in [ease, ease_in_out] {
+            assert_eq!((curve(0.0), curve(1.0), curve(2.0)), (0.0, 1.0, 1.0));
+        }
+        // La salida arranca despacio; la entrada, deprisa.
+        assert!(ease_in_out(0.1) < 0.1 && ease(0.1) > 0.1);
+    }
 
     #[test]
     fn takes_saved_content_without_losing_edits() {

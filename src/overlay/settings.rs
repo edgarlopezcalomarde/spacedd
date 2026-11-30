@@ -176,6 +176,9 @@ impl Overlay {
         let help = "Formato: Alt+Shift+S. Vacío desactiva el atajo. Evita Ctrl+Alt: en teclado español es AltGr.";
         ui.label(RichText::new(help).color(theme::MUTED));
         ui.separator();
+        if ui.checkbox(&mut self.config.animations, "Animaciones").changed() {
+            self.apply_animations(ui.ctx());
+        }
         if ui.checkbox(&mut self.autostart, "Iniciar spacedd con Windows").changed()
             && let Err(e) = win::set_autostart(self.autostart)
         {

@@ -43,4 +43,4 @@ Segoe UI y Segoe UI Semibold del sistema. Cuerpo 14, secundario 12, título 20, 
 
 ## Movimiento
 
-Entrada de 120 ms y salida de 80 ms: opacidad y 12 px de desplazamiento con salida cúbica; también al pasar entre sesiones y ajustes. En 100 ms el panel del dock entra y sale, y el anillo se cierra sobre la sesión elegida. El anillo cambia al pulsar, sin esperar al programa. Todo se omite si Windows tiene las animaciones desactivadas.
+Entrada de 240 ms con salida cúbica y salida de 180 ms que arranca y frena con suavidad: opacidad y desplazamiento (48 px el dock desde el borde, 18 px el panel central). Entre dock y ajustes, la vista actual sale antes de que entre la otra. En 200 ms el panel del dock entra y sale, y el anillo se cierra sobre la sesión elegida. Cada fotograma avanza como mucho 1/45 s, para que uno lento no salte la animación. El anillo cambia al pulsar, sin esperar al programa. Se hacen aunque Windows tenga las suyas desactivadas, porque se pidieron; se quitan en **Ajustes → General → Animaciones**.

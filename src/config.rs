@@ -14,6 +14,9 @@ const MOD_WIN: u32 = 8;
 pub struct Config {
     #[serde(skip_serializing_if = "Mode::is_full")]
     pub mode: Mode,
+    /// Transiciones de la interfaz, aunque Windows tenga las suyas desactivadas.
+    #[serde(skip_serializing_if = "Clone::clone")]
+    pub animations: bool,
     pub hotkeys: Hotkeys,
     pub workspaces: Vec<Workspace>,
     pub scenes: Vec<Scene>,
@@ -170,6 +173,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             mode: Mode::default(),
+            animations: true,
             hotkeys: Hotkeys::default(),
             workspaces: (1..=9)
                 .map(|id| Workspace {
@@ -460,6 +464,7 @@ mod tests {
         let plain = toml::to_string_pretty(&c).unwrap();
         for key in [
             "mode =",
+            "animations =",
             "color =",
             "icon =",
             "image =",
@@ -469,6 +474,8 @@ mod tests {
         ] {
             assert!(!plain.contains(key), "{key}");
         }
+        assert!(c.animations);
+        c.animations = false;
         c.mode = Mode::Dock;
         c.scenes[0].color = "#112233".into();
         c.scenes[0].keep = true;

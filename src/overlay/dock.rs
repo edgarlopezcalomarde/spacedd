@@ -108,7 +108,8 @@ impl Overlay {
     pub(super) fn dock(&mut self, ui: &mut egui::Ui, t: f32) -> (Option<Request>, Vec<Rect>) {
         let screen = ui.max_rect();
         let room = screen.height() - MARGIN * 2.0;
-        let slide = vec2((1.0 - t) * 12.0, 0.0);
+        // Entra y sale deslizándose desde el borde.
+        let slide = vec2((1.0 - t) * 48.0, 0.0);
         // Posición en reposo: el recorte se calcula con ella para no cambiar al animar.
         let column = |right: f32, width: f32, height: f32| {
             let size = vec2(width, height.min(room));
@@ -142,7 +143,7 @@ impl Overlay {
             let at = column(rest.left() - GAP, PANEL, height);
             areas.push(visible(at));
             // Entra desde el dock.
-            let panel = at.translate(slide + vec2((1.0 - enter) * 10.0, 0.0));
+            let panel = at.translate(slide + vec2((1.0 - enter) * 18.0, 0.0));
             let inner = panel.shrink(14.0);
             let mut child = ui.new_child(UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)));
             child.multiply_opacity(enter);
@@ -235,7 +236,7 @@ impl Overlay {
         });
         if settings.clicked() {
             self.panel = None;
-            self.settings = Some(Settings::Hotkeys);
+            self.show_settings(Some(Settings::Hotkeys));
         }
         let hide = item(ui, "Ocultar", false, |painter, rect| {
             action(painter, rect, false, |center, stroke| {
