@@ -1,6 +1,7 @@
 //! Fondo de pantalla e iconos del escritorio.
 
 use crate::model::Wallpaper;
+use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
 use windows::Win32::UI::Shell::{
@@ -45,6 +46,29 @@ pub fn current() -> Result<Wallpaper> {
         }
         Ok(wallpaper)
     }
+}
+
+/// Imagen de un solo color y del tamaño dado, para usarla de fondo como cualquier otra.
+/// Basta un bit por punto, y se reutiliza si ya existe.
+pub fn solid(folder: &Path, [r, g, b]: [u8; 3], (width, height): (u32, u32)) -> std::io::Result<PathBuf> {
+    let path = folder.join(format!("color-{r:02x}{g:02x}{b:02x}-{width}x{height}.bmp"));
+    if !path.is_file() {
+        // Cada fila ocupa múltiplos de 4 bytes; los puntos empiezan en el byte 62.
+        let pixels = width.div_ceil(32) * 4 * height;
+        let mut file = b"BM".to_vec();
+        for value in [62 + pixels, 0, 62, 40, width, height] {
+            file.extend(value.to_le_bytes());
+        }
+        // Un plano, un bit.
+        file.extend([1, 0, 1, 0]);
+        for value in [0, pixels, 0, 0, 2, 0] {
+            file.extend(value.to_le_bytes());
+        }
+        file.extend([b, g, r, 0, b, g, r, 0]);
+        file.resize((62 + pixels) as usize, 0);
+        crate::config::write_atomic_bytes(&path, &file)?;
+    }
+    Ok(path)
 }
 
 /// Pone una imagen en todas las pantallas.

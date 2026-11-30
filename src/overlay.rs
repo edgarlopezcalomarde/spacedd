@@ -1122,6 +1122,8 @@ impl eframe::App for Overlay {
         if let Some(request) = request {
             self.run_request(request);
         }
+        // Mientras se arrastra (el selector de color) tampoco se guarda.
+        self.editing |= ctx.input(|i| i.pointer.any_down());
         if let Some(id) = self.focus.take() {
             ctx.memory_mut(|m| m.request_focus(id));
             ctx.request_repaint();

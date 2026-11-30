@@ -58,7 +58,7 @@ No se guarda sola si su apertura quedó a medias (algún programa no llegó a ab
 ## Aspecto y escritorio de cada sesión
 
 - **Aspecto**: color, un icono, la inicial, solo color o una imagen tuya.
-- **Escritorio**: fondo de pantalla propio (en las dos pantallas) y ocultar los iconos. Al volver al escritorio, o al cerrar spacedd, se recupera lo anterior. Si usabas Contenido destacado de Windows, vuelve como imagen fija.
+- **Escritorio**: fondo propio en las dos pantallas (una imagen, un color liso de los propuestos o cualquiera con **Color a medida**) y ocultar los iconos. Al volver al escritorio, o al cerrar spacedd, se recupera lo anterior. Si usabas Contenido destacado de Windows, vuelve como imagen fija.
 
 ## Antes de una reunión
 

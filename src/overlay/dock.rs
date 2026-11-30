@@ -98,7 +98,7 @@ impl Overlay {
     /// Alto del panel lateral, si toca mostrarlo.
     fn panel_height(&self) -> Option<f32> {
         match self.panel {
-            Some(Panel::Edit(_)) => Some(600.0),
+            Some(Panel::Edit(_)) => Some(680.0),
             Some(Panel::Add) => Some(220.0),
             None => (self.saving.is_some() || self.message.is_some() || !self.running).then_some(150.0),
         }

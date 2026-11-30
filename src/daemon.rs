@@ -253,6 +253,20 @@ impl Daemon {
         }
     }
 
+    /// Archivo que hay que poner para un fondo: la imagen, o una generada para un color.
+    fn wallpaper_file(&self, wallpaper: &str) -> Option<String> {
+        let Some(color) = config::parse_color(wallpaper) else {
+            return Some(wallpaper.into());
+        };
+        // Del tamaño de la pantalla mayor, para que cubra con cualquier ajuste.
+        let size = self.monitors.iter().fold((16, 16), |size: (i32, i32), m| {
+            (size.0.max(m.rect.2 - m.rect.0), size.1.max(m.rect.3 - m.rect.1))
+        });
+        desktop::solid(&config::dir().join("fondos"), color, (size.0 as u32, size.1 as u32))
+            .ok()
+            .map(|path| path.display().to_string())
+    }
+
     /// Fondo e iconos de la sesión activa, o los de siempre.
     fn apply_desktop(&mut self) {
         let active = self.model.scene.as_ref().map(|a| &a.name);
@@ -275,7 +289,8 @@ impl Daemon {
                 self.model.wallpaper_before = desktop::current().ok();
                 self.save();
             }
-            if self.model.wallpaper_before.is_none() || desktop::set(&wanted.0).is_err() {
+            let file = self.wallpaper_file(&wanted.0);
+            if self.model.wallpaper_before.is_none() || file.is_none_or(|f| desktop::set(&f).is_err()) {
                 self.notify("No se pudo poner el fondo de pantalla de la sesión");
             }
         }

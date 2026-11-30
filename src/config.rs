@@ -77,7 +77,7 @@ pub struct Scene {
     /// En modo dock no se guarda al salir: queda como plantilla.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keep: bool,
-    /// Fondo de pantalla mientras está activa; vacío = el de siempre.
+    /// Fondo mientras está activa: ruta de una imagen o color `#rrggbb`; vacío = el de siempre.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub wallpaper: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -361,6 +361,9 @@ impl Config {
             if !s.color.is_empty() && parse_color(&s.color).is_none() {
                 return Err(format!("sesión {}: color no válido «{}»", s.name, s.color));
             }
+            if s.wallpaper.starts_with('#') && parse_color(&s.wallpaper).is_none() {
+                return Err(format!("sesión {}: color de fondo no válido «{}»", s.name, s.wallpaper));
+            }
             if s.monitor > 2 {
                 return Err(format!("sesión {}: la pantalla debe ser 0, 1 o 2", s.name));
             }
@@ -398,6 +401,10 @@ fn path() -> PathBuf {
 }
 
 pub fn write_atomic(path: &Path, content: &str) -> std::io::Result<()> {
+    write_atomic_bytes(path, content.as_bytes())
+}
+
+pub fn write_atomic_bytes(path: &Path, content: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -470,6 +477,11 @@ mod tests {
         c.validate().unwrap();
         assert_eq!(toml::from_str::<Config>(&toml::to_string_pretty(&c).unwrap()).unwrap(), c);
         c.scenes[0].color = "rojo".into();
+        assert!(c.validate().is_err());
+        c.scenes[0].color.clear();
+        c.scenes[0].wallpaper = "#1f3a5f".into();
+        c.validate().unwrap();
+        c.scenes[0].wallpaper = "#1f3".into();
         assert!(c.validate().is_err());
         assert_eq!(parse_command("notice a b"), Some(Action::Notice("a b".into())));
     }

@@ -2,6 +2,7 @@
 
 use crate::config::{Scene, parse_color};
 use crate::theme;
+use eframe::egui::color_picker::{Alpha, color_picker_color32};
 use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Shape, Stroke, StrokeKind, pos2, vec2};
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
@@ -422,18 +423,55 @@ pub fn appearance(ui: &mut egui::Ui, scene: &mut Scene, images: &mut Images) -> 
     pick
 }
 
-/// Fondo e iconos de la sesión. `true` si se ha pedido elegir un fondo.
+/// Fondos lisos a un clic; cualquier otro, con el selector.
+const BACKGROUNDS: [(&str, &str); 8] = [
+    ("#000000", "Fondo negro"),
+    ("#1e1f22", "Fondo grafito"),
+    ("#2f3b4a", "Fondo pizarra"),
+    ("#1f3a5f", "Fondo azul"),
+    ("#1f4d3f", "Fondo verde"),
+    ("#3b2a5a", "Fondo morado"),
+    ("#5a2330", "Fondo granate"),
+    ("#d9dbe0", "Fondo claro"),
+];
+
+/// Fondo e iconos de la sesión. `true` si se ha pedido elegir una imagen de fondo.
 pub fn desktop_options(ui: &mut egui::Ui, scene: &mut Scene) -> bool {
     ui.label(egui::RichText::new("Fondo de pantalla").color(theme::MUTED));
-    let name = std::path::Path::new(&scene.wallpaper)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned());
+    let color = parse_color(&scene.wallpaper);
+    let name = match color {
+        Some(_) => Some(format!("Color liso {}", scene.wallpaper)),
+        None => std::path::Path::new(&scene.wallpaper)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned()),
+    };
     ui.add(egui::Label::new(name.as_deref().unwrap_or("El de siempre")).truncate());
     let mut pick = false;
     ui.horizontal(|ui| {
-        pick = ui.button("Elegir fondo…").clicked();
+        pick = ui.button("Elegir imagen…").clicked();
         if name.is_some() && ui.button("Quitar fondo").clicked() {
             scene.wallpaper.clear();
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        for (value, label) in BACKGROUNDS {
+            let clicked = choice(ui, label, scene.wallpaper == value, |painter, rect| {
+                let [r, g, b] = parse_color(value).unwrap_or_default();
+                let fill = Color32::from_rgb(r, g, b);
+                // Con borde: los oscuros se confunden con el panel.
+                painter.rect(rect, corner(rect), fill, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
+            });
+            if clicked {
+                scene.wallpaper = value.into();
+            }
+        }
+    });
+    ui.collapsing("Color a medida", |ui| {
+        let [r, g, b] = color.unwrap_or([0x1e, 0x1f, 0x22]);
+        let mut chosen = Color32::from_rgb(r, g, b);
+        if color_picker_color32(ui, &mut chosen, Alpha::Opaque) {
+            scene.wallpaper = format!("#{:02x}{:02x}{:02x}", chosen.r(), chosen.g(), chosen.b());
         }
     });
     ui.checkbox(&mut scene.hide_icons, "Ocultar los iconos del escritorio");
@@ -456,6 +494,16 @@ mod tests {
             });
         }
         assert!(parse_color(&next_color(&scenes)).is_some());
+    }
+
+    #[test]
+    fn solid_wallpaper_is_a_readable_image() {
+        let folder = std::env::temp_dir().join(format!("spacedd-fondo-{}", std::process::id()));
+        let path = crate::desktop::solid(&folder, [0x1f, 0x3a, 0x5f], (70, 40)).unwrap();
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap() };
+        let pixels = decode(path.to_str().unwrap());
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(pixels.unwrap().chunks(4).all(|p| p == [0x1f, 0x3a, 0x5f, 255]));
     }
 
     #[test]
