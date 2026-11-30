@@ -2,7 +2,7 @@
 //! por encima y un panel a su lado para editar, crear o ver avisos. «Ocultar» la pliega en
 //! una pestaña.
 
-use super::{MORPH, Overlay, Panel, Request, SaveTarget, Settings, ease, ease_in_out, mark, new_name_id, session_name_id};
+use super::{MORPH, Overlay, Panel, RING, Request, SaveTarget, Settings, ease, ease_in_out, mark, new_name_id, session_name_id};
 use crate::config::{Scene, parse_color};
 use crate::theme;
 use eframe::egui::{
@@ -75,6 +75,12 @@ fn lift(color: Color32, amount: f32) -> Color32 {
     Color32::from_rgb(channel(color.r()), channel(color.g()), channel(color.b()))
 }
 
+/// Radio del anillo de la sesión actual: crece desde dentro hasta el suyo, que no llega
+/// al de la casilla vecina.
+fn ring_radius(k: f32, selected: f32) -> f32 {
+    (ITEM / 2.0 + 3.0 - (1.0 - selected) * 1.5) * k
+}
+
 /// Cómo se dibuja una casilla en este fotograma.
 #[derive(Clone, Copy)]
 struct Look {
@@ -111,15 +117,15 @@ fn tile(
         *tip = Some((name.to_owned(), center.y));
     }
     let hover = ctx.animate_bool(response.id.with("hover"), pointed);
-    // El resalte pasa poco a poco de la sesión anterior a la nueva.
-    let selected = ease_in_out(ctx.animate_bool_with_time(response.id.with("current"), current, morph));
-    let outline = ITEM * k / 2.0 + 3.0;
+    // El resalte pasa de la sesión anterior a la nueva.
+    let time = if current { morph } else { morph / 2.0 };
+    let selected = ease_in_out(ctx.animate_bool_with_time(response.id.with("current"), current, time));
     if selected > 0.0 {
-        let out = outline + (1.0 - selected) * 4.0 * k;
-        ui.painter()
-            .circle_stroke(center, out, Stroke::new(2.0, ring.gamma_multiply(selected)));
+        let stroke = Stroke::new(2.0, ring.gamma_multiply(selected));
+        ui.painter().circle_stroke(center, ring_radius(k, selected), stroke);
     } else if response.has_focus() {
-        ui.painter().circle_stroke(center, outline + 1.0, Stroke::new(2.0, BRIGHT));
+        ui.painter()
+            .circle_stroke(center, ring_radius(k, 1.0), Stroke::new(2.0, BRIGHT));
     }
     if response.gained_focus() {
         response.scroll_to_me(None);
@@ -379,7 +385,7 @@ impl Overlay {
         let mut request = None;
         let current = self.current().map(|s| s.key);
         let k = self.config.dock_size.scale();
-        let morph = if self.config.animations { MORPH } else { 0.0 };
+        let morph = if self.config.animations { RING } else { 0.0 };
         let (item, space, pad) = (ITEM * k, SPACE * k, PAD * k);
         let square = |top: f32| Rect::from_min_size(pos2(pill.center().x - item / 2.0, top), Vec2::splat(item));
         let divider = |ui: &egui::Ui, y: f32| {
@@ -615,5 +621,22 @@ impl Overlay {
         ui.add_space(6.0);
         self.notice(ui);
         request
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::DockSize;
+
+    #[test]
+    fn neighbouring_rings_never_overlap() {
+        for size in [DockSize::Mini, DockSize::Pequeno, DockSize::Mediano, DockSize::Grande] {
+            let k = size.scale();
+            // Con medio trazo por fuera de cada uno.
+            let outer = ring_radius(k, 1.0) + 1.0;
+            assert!(2.0 * outer <= (ITEM + SPACE) * k, "{size:?}");
+            assert!(ring_radius(k, 0.0) < ring_radius(k, 1.0), "nunca más grande al animar");
+        }
     }
 }

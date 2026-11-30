@@ -27,8 +27,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 const NOTICE: Duration = Duration::from_secs(4);
 const FADE_IN: f32 = 0.3;
 const FADE_OUT: f32 = 0.24;
-/// Plegar y desplegar el dock, y pasar el resalte de una sesión a otra.
+/// Plegar y desplegar el dock.
 const MORPH: f32 = 0.34;
+/// Marcar la sesión elegida; la anterior se suelta en la mitad, para que al cambiar
+/// deprisa no se junten dos transiciones.
+const RING: f32 = 0.18;
 /// Cambios dentro de la interfaz: panel del dock y sesión señalada.
 const SWAP: f32 = 0.2;
 const HEADER: f32 = 60.0;
