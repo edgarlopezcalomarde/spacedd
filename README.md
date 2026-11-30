@@ -4,11 +4,18 @@ Espacios y sesiones de trabajo para Windows 11, en segundo plano.
 
 ## Instalar
 
-```
-cargo build --release
+Abre PowerShell en la carpeta del proyecto y ejecuta:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-El ejecutable queda en `target\release\spacedd.exe`. Cópialo a una carpeta fija y ábrelo: aparece un icono en la bandeja. Para que arranque con Windows, márcalo en **Ajustes → General** dentro del overlay.
+Compila spacedd, lo copia a `%LOCALAPPDATA%\Programs\spacedd`, lo añade al menú Inicio y lo arranca: aparece un icono en la bandeja. No pide permisos de administrador, salvo que falten requisitos.
+
+- **Requisitos:** Rust y las herramientas de C++ de Visual Studio. Si faltan, el instalador las pide con `winget`; son varios GB y Windows pedirá confirmación.
+- **Arrancar con Windows:** añade `-ConWindows` al comando, o márcalo en **Ajustes → General**.
+- **Actualizar:** descarga los cambios y ejecuta el mismo comando. Cierra la versión en marcha y conserva tus sesiones.
+- **Desinstalar:** sal desde la bandeja, desmarca el arranque con Windows y borra `%LOCALAPPDATA%\Programs\spacedd` y el acceso «spacedd» del menú Inicio. Tus datos están en `%APPDATA%\spacedd`.
 
 ## Atajos
 
