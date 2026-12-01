@@ -8,6 +8,7 @@ mod desktop;
 mod freeze;
 mod model;
 mod overlay;
+mod procs;
 mod theme;
 mod win;
 

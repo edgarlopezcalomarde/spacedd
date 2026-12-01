@@ -209,6 +209,8 @@ pub enum Action {
     Leave,
     /// Pasa una ventana a una sesión, o al escritorio.
     Assign(isize, Option<String>),
+    /// Pide a una ventana que se cierre.
+    Close(isize),
     /// Aviso en la bandeja, de parte de otro proceso de spacedd.
     Notice(String),
     /// Las ventanas visibles pasan a ser las de la sesión.
@@ -233,6 +235,7 @@ pub fn parse_command(text: &str) -> Option<Action> {
             let session = Some(session.trim()).filter(|s| !s.is_empty());
             Action::Assign(window.parse().ok()?, session.map(Into::into))
         }
+        "close" => Action::Close(rest.parse().ok()?),
         "notice" if !rest.is_empty() => Action::Notice(rest.into()),
         "adopt" if !rest.is_empty() => Action::Adopt(rest.into()),
         "rename" => {
@@ -537,6 +540,8 @@ mod tests {
             Some(Action::Assign(12, Some("mi sesión".into())))
         );
         assert_eq!(parse_command("assign x"), None);
+        assert_eq!(parse_command("close 12"), Some(Action::Close(12)));
+        assert_eq!(parse_command("close x"), None);
         assert_eq!(
             parse_command("rename a b\tc d"),
             Some(Action::Rename("a b".into(), "c d".into()))

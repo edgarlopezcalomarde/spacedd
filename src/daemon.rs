@@ -638,6 +638,16 @@ impl Daemon {
                     self.sync(vec![hwnd]);
                 }
             }
+            Action::Close(hwnd) => {
+                self.refresh();
+                if self.model.window(hwnd).is_some() {
+                    // Congelada no atendería la petición; lo que siga abierto se vuelve a congelar.
+                    thaw_all(&mut self.model);
+                    self.save();
+                    win::close(hwnd);
+                    self.schedule_freeze();
+                }
+            }
             Action::Adopt(name) => {
                 if self.config.scenes.iter().any(|s| s.name == name) {
                     self.refresh();

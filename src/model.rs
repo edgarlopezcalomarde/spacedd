@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 pub const MAX_MONITORS: usize = 2;
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(from = "Stored", into = "Stored")]
 pub enum Space {
     Desktop,

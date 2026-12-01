@@ -12,7 +12,7 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SUSPEND_RESUME,
+    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_TERMINATE, TerminateProcess,
 };
 
 #[link(name = "ntdll")]
@@ -102,7 +102,7 @@ pub fn select(processes: &[Process], idle: &HashSet<u32>, busy: &HashSet<u32>) -
 }
 
 /// Ejecuta `f` sobre el proceso si sigue siendo el que arrancó en `created`.
-fn with<T>(pid: u32, access: u32, f: impl FnOnce(HANDLE, i64) -> T) -> Option<T> {
+pub fn with<T>(pid: u32, access: u32, f: impl FnOnce(HANDLE, i64) -> T) -> Option<T> {
     unsafe {
         let process = OpenProcess(access | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if process.is_null() {
@@ -150,6 +150,14 @@ pub fn processes() -> Vec<Process> {
 pub fn suspend(pid: u32, created: i64) -> bool {
     with(pid, PROCESS_SUSPEND_RESUME, |process, at| {
         at == created && unsafe { NtSuspendProcess(process) } >= 0
+    })
+    .unwrap_or(false)
+}
+
+/// Mata el proceso si sigue siendo el que arrancó en `created`. Pierde lo no guardado.
+pub fn terminate(pid: u32, created: i64) -> bool {
+    with(pid, PROCESS_TERMINATE, |process, at| {
+        at == created && unsafe { TerminateProcess(process, 1) } != 0
     })
     .unwrap_or(false)
 }
@@ -206,7 +214,8 @@ mod tests {
         assert!(!suspend(me.pid, me.created + 1), "otro proceso con el mismo número");
         assert!(suspend(me.pid, me.created));
         resume(me.pid, me.created);
-        child.kill().unwrap();
+        assert!(!terminate(me.pid, me.created + 1), "otro proceso con el mismo número");
+        assert!(terminate(me.pid, me.created));
         child.wait().unwrap();
     }
 }
