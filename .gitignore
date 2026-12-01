@@ -1,3 +1,5 @@
 /target
 .impeccable/questions/
 __pycache__/
+# Certificado de firma y su clave (publicar.ps1).
+/secretos/
