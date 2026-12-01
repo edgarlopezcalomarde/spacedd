@@ -12,14 +12,14 @@ Pega este comando en PowerShell:
 irm https://raw.githubusercontent.com/edgarlopezcalomarde/spacedd/main/install.ps1 | iex
 ```
 
-Descarga el proyecto, compila spacedd, lo copia a `%LOCALAPPDATA%\Programs\spacedd`, lo añade al menú Inicio y lo arranca: aparece un icono en la bandeja. No pide permisos de administrador, salvo que falten requisitos.
+Descarga la última versión ya compilada, comprueba su firma, la copia a `%LOCALAPPDATA%\Programs\spacedd`, lo añade al menú Inicio y lo arranca: aparece un icono en la bandeja. No pide permisos de administrador ni necesita compilar nada.
 
-Si ya tienes una copia del proyecto, `powershell -ExecutionPolicy Bypass -File .\install.ps1` instala esa copia.
+Si ya tienes una copia del proyecto, `powershell -ExecutionPolicy Bypass -File .\install.ps1` compila e instala esa copia.
 
-- **Requisitos:** Rust y las herramientas de C++ de Visual Studio. Si faltan, el instalador las pide con `winget`; son varios GB y Windows pedirá confirmación.
+- **Requisitos:** Windows 11 de 64 bits. Solo para compilar desde una copia hacen falta Rust y las herramientas de C++ de Visual Studio; si faltan, el instalador las pide con `winget` (son varios GB y Windows pedirá confirmación).
 - **Arrancar con Windows:** márcalo en **Ajustes → General** (o añade `-ConWindows` si instalas desde una copia).
 - **Actualizar:** ejecuta el mismo comando. Cierra la versión en marcha y conserva tus sesiones.
-- **Desinstalar:** sal desde la bandeja, desmarca el arranque con Windows y borra `%LOCALAPPDATA%\Programs\spacedd` y el acceso «spacedd» del menú Inicio. Tus datos están en `%APPDATA%\spacedd` y la compilación descargada, en `%LOCALAPPDATA%\spacedd-build` (puede borrarse).
+- **Desinstalar:** sal desde la bandeja, desmarca el arranque con Windows y borra `%LOCALAPPDATA%\Programs\spacedd` y el acceso «spacedd» del menú Inicio. Tus datos están en `%APPDATA%\spacedd`. Si instalaste una versión anterior, `%LOCALAPPDATA%\spacedd-build` ya no se usa y puede borrarse.
 
 ## Atajos
 
@@ -108,3 +108,13 @@ spacedd restore | reload | quit
 `%APPDATA%\spacedd\config.toml` (sesiones, atajos y ajustes) y `state.toml` (qué ventana está en cada sitio). Las asignaciones de ventanas abiertas sobreviven a reiniciar spacedd, no a reiniciar el equipo; las sesiones guardadas sí.
 
 Para pruebas: `SPACEDD_DIR` cambia la carpeta de datos (y permite otra instancia a la vez) y `SPACEDD_ONLY` limita todo a ventanas cuyo título contenga ese texto.
+
+## Publicar una versión
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\publicar.ps1
+```
+
+Con todo en commit y desde `main`: sube el número de versión, compila, firma el programa, hace el commit y la etiqueta, los sube y crea la release de GitHub con `spacedd.exe`, que es lo que descarga el instalador. `-Version 0.2.0` fija el número y `-SoloFirmar` compila y firma sin publicar. Si algo falla, deshace lo que llevaba hecho.
+
+La primera vez crea un certificado en `secretos\` (`firma.pfx` y `firma.clave`), que git ignora: **guarda una copia fuera del equipo** y no lo compartas. Es autofirmado: sirve para que el instalador compruebe que el programa es el tuyo, pero Windows no lo reconoce como editor de confianza y puede avisar si alguien descarga el `.exe` con el navegador. Para usar un certificado propio, pon esos dos archivos ahí y vacía `$firma` en `install.ps1`.
