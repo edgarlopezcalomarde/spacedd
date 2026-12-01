@@ -51,6 +51,8 @@ if (-not $SoloFirmar) {
     if (git tag -l $tag) { throw "La etiqueta $tag ya existe." }
 
     # La misma credencial que usa git push; se comprueba antes de tocar nada.
+    # Con la consola en UTF-8, PowerShell antepone una marca (BOM) que git no entiende.
+    [Console]::InputEncoding = New-Object Text.UTF8Encoding $false
     $credential = "protocol=https`nhost=github.com`n`n" | git credential fill
     $token = ($credential | Where-Object { $_ -like 'password=*' }) -replace '^password='
     if (-not $token) { throw 'git no tiene credenciales de GitHub. Haz un git push a mano una vez y repite.' }
