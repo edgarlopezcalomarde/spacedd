@@ -42,6 +42,7 @@ Segoe UI y Segoe UI Semibold del sistema. Cuerpo 14, secundario 12, título 20, 
 
 ## Forma y composición
 
+- Lo que sigue fuera de una zona con desplazamiento se funde en su borde con el color de debajo (`theme::on`); no se corta en seco.
 - Panel de 960 × 620 como máximo, centrado en la pantalla del ratón; radio 12, borde de 1 px, sombra desplazada y suave.
 - Cabecera (buscador), cuerpo (detalle a la izquierda, sesiones en 300 px a la derecha) y pie (estado y guardar).
 - Controles con radio 6; filas de sesión de 46 px con radio 8.

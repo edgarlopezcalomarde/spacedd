@@ -512,7 +512,7 @@ pub fn desktop_options(ui: &mut egui::Ui, scene: &mut Scene) -> bool {
             painter.circle_filled(center, radius, widgets::lift(fill, hover));
             painter.circle_stroke(center, radius - 0.5, Stroke::new(1.0, Color32::from_white_alpha(46)));
             if value.is_empty() {
-                paint_desktop_glyph(painter, center, 14.0);
+                paint_desktop_glyph(painter, center, 14.0, widgets::SOFT);
             }
         });
         if response.clicked() {
@@ -565,12 +565,13 @@ pub fn switches(ui: &mut egui::Ui, scene: &mut Scene, dock: bool) {
     scene.keep_running = !freeze;
 }
 
-fn paint_desktop_glyph(painter: &egui::Painter, center: egui::Pos2, size: f32) {
+/// El monitor del escritorio, sin fondo.
+pub fn paint_desktop_glyph(painter: &egui::Painter, center: egui::Pos2, size: f32, color: Color32) {
     draw(
         painter,
         Rect::from_center_size(center, egui::Vec2::splat(size)),
         MONITOR,
-        widgets::SOFT,
+        color,
     );
 }
 

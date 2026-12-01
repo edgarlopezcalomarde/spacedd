@@ -98,7 +98,8 @@ impl Overlay {
         ui.painter().hline(inner.x_range(), line, Stroke::new(1.0, LINE));
 
         let top = Rect::from_min_max(inner.min, pos2(inner.right(), line - 8.0));
-        let mut body = ui.new_child(UiBuilder::new().max_rect(top).layout(Layout::top_down(Align::Min)));
+        let builder = UiBuilder::new().max_rect(top).layout(Layout::top_down(Align::Min));
+        let mut body = ui.new_child(builder.ui_stack_info(theme::on(BG)));
         body.spacing_mut().item_spacing = vec2(8.0, 8.0);
         body.horizontal(|ui| {
             ui.label(RichText::new("Ajustes").font(theme::semibold(22.0)).color(BRIGHT));
@@ -142,7 +143,7 @@ impl Overlay {
     }
 
     fn windows(&mut self, ui: &mut egui::Ui) {
-        let width = ui.available_width() - 12.0;
+        let width = ui.available_width();
         let sessions: Vec<(String, Color32)> = self
             .config
             .scenes
@@ -249,7 +250,7 @@ impl Overlay {
     }
 
     fn general(&mut self, ui: &mut egui::Ui) {
-        let width = ui.available_width() - 12.0;
+        let width = ui.available_width();
         let half = (width - 12.0) / 2.0;
         widgets::heading(ui, "Modo de uso");
         ui.horizontal(|ui| {

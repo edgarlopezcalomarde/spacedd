@@ -116,19 +116,6 @@ fn tile(
     }
 }
 
-fn paint_desktop(painter: &egui::Painter, center: Pos2, k: f32) {
-    let unit = 22.0 * k / 24.0;
-    let screen = Rect::from_min_max(center + vec2(-9.0, -8.0) * unit, center + vec2(9.0, 4.0) * unit);
-    painter.rect_stroke(
-        screen,
-        CornerRadius::same(3),
-        Stroke::new(1.8 * unit, BRIGHT),
-        StrokeKind::Middle,
-    );
-    let stand: &[&[[f32; 2]]] = &[&[[8., 20.], [16., 20.]], &[[12., 16.], [12., 20.]]];
-    widgets::glyph(painter, center, 22.0 * k, 1.8, BRIGHT, stand);
-}
-
 /// Marca redonda de una sesión: su color apagado, o vivo si es la actual.
 fn session_mark(painter: &egui::Painter, look: Look, k: f32, scene: &Scene, images: &mut mark::Images) {
     let Look {
@@ -249,7 +236,8 @@ impl Overlay {
             let panel = at.translate(slide + vec2((1.0 - enter) * 18.0, 0.0));
             let strength = enter * (1.0 - fold);
             let inner = panel.shrink(PANEL_PADDING);
-            let mut child = ui.new_child(UiBuilder::new().max_rect(inner).layout(Layout::top_down(egui::Align::Min)));
+            let builder = UiBuilder::new().max_rect(inner).layout(Layout::top_down(egui::Align::Min));
+            let mut child = ui.new_child(builder.ui_stack_info(theme::on(BG)));
             child.set_opacity(t * strength);
             child.set_clip_rect(panel.expand(MARGIN));
             widgets::card(child.painter(), panel, 32);
@@ -260,7 +248,10 @@ impl Overlay {
                 .show(&mut child, |ui| {
                     ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                     // Los anillos de foco sobresalen del contenido: sin este margen se cortan.
-                    ui.set_clip_rect(ui.clip_rect().expand(4.0));
+                    // Abajo, solo si cabe entero: si no, asomaría lo que sigue bajo el fundido.
+                    let spill = if at.height() < height { 0.0 } else { 4.0 };
+                    let clip = ui.clip_rect().expand(4.0);
+                    ui.set_clip_rect(clip.with_max_y(clip.bottom() - 4.0 + spill));
                     match content {
                         Some(Panel::Edit(key)) => self.edit_panel(ui, key),
                         Some(Panel::Add) => self.add_panel(ui),
@@ -384,7 +375,7 @@ impl Overlay {
         let on = self.state.scene.is_none();
         let look = tile(ui, &desktop, "Escritorio", on, BRIGHT, k, morph, tip);
         face(ui, look, mix(BUTTON, DESKTOP_ON, look.selected));
-        paint_desktop(ui.painter(), look.center, k);
+        mark::paint_desktop_glyph(ui.painter(), look.center, 22.0 * k, BRIGHT);
         if desktop.clicked() {
             request = Some(Request::Leave);
         }
@@ -400,7 +391,8 @@ impl Overlay {
             let height = wanted.min(room.max(item));
             // Con margen arriba y abajo para que el anillo no se recorte.
             let list = Rect::from_min_max(pos2(pill.left() + 1.0, y - 5.0), pos2(pill.right() - 1.0, y + height + 5.0));
-            let mut child = ui.new_child(UiBuilder::new().max_rect(list).layout(Layout::top_down(egui::Align::Center)));
+            let builder = UiBuilder::new().max_rect(list).layout(Layout::top_down(egui::Align::Center));
+            let mut child = ui.new_child(builder.ui_stack_info(theme::on(BG)));
             egui::ScrollArea::vertical()
                 .id_salt("dock-sessions")
                 .max_height(list.height())

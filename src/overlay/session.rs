@@ -49,7 +49,8 @@ fn urls(ui: &mut egui::Ui, editing: &mut bool, list: &mut Vec<String>) {
     for (i, url) in list.iter_mut().enumerate() {
         ui.push_id(i, |ui| {
             ui.horizontal(|ui| {
-                let width = ui.available_width() - 40.0;
+                // Deja justo la cruz, alineada con la de la ventana.
+                let width = ui.available_width() - 34.0;
                 field(ui, editing, url, "https://…", "Dirección web", width);
                 if theme::remove_button(ui, "Quitar dirección").clicked() {
                     gone = Some(i);
@@ -83,7 +84,7 @@ fn saved_windows(ui: &mut egui::Ui, editing: &mut bool, scene: &mut Scene) {
             if capture::is_browser(&w.exe) {
                 urls(ui, editing, &mut w.urls);
             } else if !w.path.starts_with("shell:") {
-                let width = ui.available_width() - 40.0;
+                let width = ui.available_width() - 34.0;
                 field(ui, editing, &mut w.args, "Argumentos: carpeta, archivo…", "Argumentos", width);
             }
         });
@@ -101,7 +102,7 @@ fn manual_content(ui: &mut egui::Ui, editing: &mut bool, scene: &mut Scene) {
     for (i, app) in scene.apps.iter_mut().enumerate() {
         ui.push_id(("app", i), |ui| {
             ui.horizontal(|ui| {
-                let width = ui.available_width() - 48.0;
+                let width = ui.available_width() - 42.0;
                 field(
                     ui,
                     editing,
@@ -126,8 +127,26 @@ fn manual_content(ui: &mut egui::Ui, editing: &mut bool, scene: &mut Scene) {
     }
 }
 
+/// Columna de ancho fijo de la lista de lo abierto; vacía, conserva su sitio.
+fn column(ui: &mut egui::Ui, width: f32, text: RichText) {
+    ui.allocate_ui_with_layout(egui::vec2(width, 20.0), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_width(width);
+        ui.add(egui::Label::new(text).truncate());
+    });
+}
+
 impl Overlay {
     pub(super) fn detail(&mut self, ui: &mut egui::Ui) -> Option<Request> {
+        // Sin coincidencias se enseña lo que se guardaría, no la sesión que estaba elegida.
+        if let Some(name) = self.new_search() {
+            ui.heading(format!("Sesión nueva «{name}»"));
+            muted(ui, "Intro la guarda con lo que tienes abierto.");
+            egui::ScrollArea::vertical()
+                .id_salt("new-search")
+                .auto_shrink(false)
+                .show(ui, |ui| self.live_windows(ui));
+            return None;
+        }
         egui::ScrollArea::vertical()
             .id_salt(match self.pick {
                 Pick::Desktop => 0,
@@ -173,6 +192,11 @@ impl Overlay {
                 request = Some(Request::SaveAs(self.new_name.clone()));
             }
         });
+        self.live_windows(ui);
+        request
+    }
+
+    fn live_windows(&self, ui: &mut egui::Ui) {
         section(ui, "Abierto ahora");
         match &self.live {
             None => muted(ui, "Mirando las ventanas…"),
@@ -181,14 +205,12 @@ impl Overlay {
                 for item in &live.windows {
                     ui.horizontal(|ui| {
                         let name = RichText::new(program(&item.window)).font(theme::semibold(13.0));
-                        // Columna fija y alineada a la izquierda.
-                        ui.allocate_ui_with_layout(egui::vec2(110.0, 20.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.set_min_width(110.0);
-                            ui.add(egui::Label::new(name).truncate());
-                        });
-                        if item.window.tabs > 0 {
-                            muted(ui, format!("{} pest.", item.window.tabs));
-                        }
+                        column(ui, 110.0, name);
+                        let tabs = match item.window.tabs {
+                            0 => String::new(),
+                            n => format!("{n} pest."),
+                        };
+                        column(ui, 56.0, RichText::new(tabs).color(theme::MUTED));
                         ui.add(egui::Label::new(RichText::new(&item.title).color(theme::MUTED)).truncate());
                     });
                 }
@@ -198,7 +220,6 @@ impl Overlay {
                 }
             }
         }
-        request
     }
 
     fn session(&mut self, ui: &mut egui::Ui, key: u64) -> Option<Request> {
@@ -212,27 +233,32 @@ impl Overlay {
         let scene = &mut self.config.scenes[index];
         let mut request = None;
 
-        ui.horizontal(|ui| {
-            let edit = egui::TextEdit::singleline(&mut scene.name)
-                .id(session_name_id())
-                .font(theme::semibold(20.0))
-                .desired_width(ui.available_width() - 170.0);
-            let response = ui.add(edit);
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Nombre de la sesión"));
-            *editing |= response.has_focus();
+        // De derecha a izquierda: la acción acaba en el borde y el nombre ocupa el resto. Con el
+        // alto del campo desde el principio, todo queda centrado con él.
+        let row = egui::vec2(ui.available_width(), 36.0);
+        ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
             if active {
                 theme::status(ui, theme::ACCENT, true, "Sesión actual");
             } else {
+                theme::keycap(ui, "Intro");
                 if theme::primary(ui, self.running, "Abrir").clicked() {
                     request = Some(Request::Open(scene.name.clone()));
                 }
-                theme::keycap(ui, "Intro");
             }
+            let edit = egui::TextEdit::singleline(&mut scene.name)
+                .id(session_name_id())
+                .font(theme::semibold(20.0))
+                .desired_width(ui.available_width());
+            let response = ui.add(edit);
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Nombre de la sesión"));
+            *editing |= response.has_focus();
         });
         ui.horizontal(|ui| {
             muted(ui, "Atajo");
             field(ui, editing, &mut scene.hotkey, "Sin atajo", "Atajo de la sesión", 150.0);
-            muted(ui, "F2 renombra");
+            ui.add_space(8.0);
+            theme::keycap(ui, "F2");
+            muted(ui, "renombra");
         });
 
         if scene.windows.is_empty() {

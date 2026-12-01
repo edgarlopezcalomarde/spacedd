@@ -41,7 +41,12 @@ fn fonts() -> FontDefinitions {
     let windows = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
     for (name, file) in FONT_FILES {
         if let Ok(bytes) = std::fs::read(format!(r"{windows}\Fonts\{file}")) {
-            fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
+            let mut data = FontData::from_owned(bytes);
+            // Segoe cae baja en su caja: sin subirla, el texto de los botones no queda centrado.
+            if name.starts_with("segoe") {
+                data.tweak.y_offset_factor = -0.08;
+            }
+            fonts.font_data.insert(name.into(), Arc::new(data));
         }
     }
     for (family, first) in [
@@ -78,6 +83,9 @@ pub fn install(ctx: &egui::Context) {
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
         style.spacing.button_padding = egui::vec2(12.0, 5.0);
         style.spacing.interact_size.y = 28.0;
+        // Lo que sigue fuera de una lista se desvanece en su borde, en vez de cortarse.
+        style.spacing.scroll.fade.strength = 1.0;
+        style.spacing.scroll.fade.size = 28.0;
         let v = &mut style.visuals;
         v.override_text_color = None;
         v.panel_fill = BG;
@@ -104,6 +112,11 @@ pub fn install(ctx: &egui::Context) {
             widget.corner_radius = radius;
         }
     });
+}
+
+/// Declara sobre qué color se dibuja, para que el fundido de las listas lo use.
+pub fn on(color: Color32) -> egui::UiStackInfo {
+    egui::UiStackInfo::default().with_frame(egui::Frame::new().fill(color))
 }
 
 /// Tecla dibujada que acompaña a una acción.
@@ -200,13 +213,23 @@ pub fn list_row(ui: &mut egui::Ui, title: &str, subtitle: &str, selected: bool, 
 
 /// Indicador de estado: forma y texto, no solo color.
 pub fn status(ui: &mut egui::Ui, color: Color32, filled: bool, text: &str) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 20.0), Sense::hover());
-    if filled {
-        ui.painter().circle_filled(rect.center(), 4.5, color);
-    } else {
-        ui.painter().circle_stroke(rect.center(), 4.0, Stroke::new(1.8, color));
+    let dot = |ui: &mut egui::Ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 20.0), Sense::hover());
+        if filled {
+            ui.painter().circle_filled(rect.center(), 4.5, color);
+        } else {
+            ui.painter().circle_stroke(rect.center(), 4.0, Stroke::new(1.8, color));
+        }
+    };
+    // El punto va siempre delante del texto, también al alinear a la derecha.
+    let reversed = ui.layout().prefer_right_to_left();
+    if !reversed {
+        dot(ui);
     }
     ui.add(egui::Label::new(egui::RichText::new(text).color(color)).truncate());
+    if reversed {
+        dot(ui);
+    }
 }
 
 #[cfg(test)]

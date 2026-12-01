@@ -813,6 +813,12 @@ impl Overlay {
         }
     }
 
+    /// Lo buscado, cuando no coincide con ninguna sesión y por tanto se ofrece crearla.
+    fn new_search(&self) -> Option<String> {
+        let wanted = self.search.trim();
+        (!wanted.is_empty() && self.matches().is_empty()).then(|| wanted.to_owned())
+    }
+
     /// Sesiones que coinciden con la búsqueda.
     fn matches(&self) -> Vec<u64> {
         let wanted = self.search.trim().to_lowercase();
@@ -948,7 +954,13 @@ impl Overlay {
                     }
                 } else if self.config.scenes.is_empty() {
                     ui.add_space(8.0);
-                    ui.label(egui::RichText::new("Aún no hay sesiones. Abre lo que necesites y guárdalo.").color(theme::MUTED));
+                    // Alineado con el texto de las filas.
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(12, 0))
+                        .show(ui, |ui| {
+                            let text = "Aún no hay sesiones. Abre lo que necesites y guárdalo.";
+                            ui.label(egui::RichText::new(text).color(theme::MUTED));
+                        });
                 }
             });
         ui.add_space(6.0);
@@ -974,11 +986,13 @@ impl Overlay {
                 } else {
                     "Guardar como sesión"
                 };
+                // Solo se rellena si el detalle no muestra ya otra acción principal.
                 let pending = self.settings.is_none()
+                    && self.new_search().is_none()
                     && self
                         .current()
                         .zip(self.live.as_ref())
-                        .is_some_and(|(s, l)| !capture::up_to_date(&s.windows, &l.windows));
+                        .is_some_and(|(s, l)| self.pick == Pick::Session(s.key) && !capture::up_to_date(&s.windows, &l.windows));
                 let clicked = if pending {
                     theme::primary(ui, idle, label).clicked()
                 } else {
@@ -998,10 +1012,10 @@ impl Overlay {
 
     fn status_line(&mut self, ui: &mut egui::Ui) {
         if !self.running {
+            theme::status(ui, theme::DANGER, false, "spacedd no está en ejecución");
             if ui.button("Iniciar spacedd").clicked() {
                 self.start_daemon();
             }
-            theme::status(ui, theme::DANGER, false, "spacedd no está en ejecución");
         } else if self.saving.is_some() {
             ui.spinner();
             ui.label("Leyendo las pestañas… no toques el navegador");
@@ -1026,8 +1040,9 @@ impl Overlay {
 
     fn body(&mut self, ui: &mut egui::Ui, panel: Rect) -> Option<Request> {
         let mut request = self.keyboard(ui.ctx());
-        let area = |rect: Rect, layout: Layout, ui: &mut egui::Ui| {
-            let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(layout));
+        let area = |rect: Rect, layout: Layout, fill: Color32, ui: &mut egui::Ui| {
+            let builder = UiBuilder::new().max_rect(rect).layout(layout).ui_stack_info(theme::on(fill));
+            let mut child = ui.new_child(builder);
             child.set_clip_rect(rect.expand(2.0).intersect(panel));
             child
         };
@@ -1042,20 +1057,13 @@ impl Overlay {
         ui.painter().hline(panel.x_range(), header.bottom(), line);
         ui.painter().hline(panel.x_range(), footer.top(), line);
 
-        self.header(&mut area(
-            header.shrink2(vec2(20.0, 8.0)),
-            Layout::left_to_right(Align::Center),
-            ui,
-        ));
+        let across = Layout::left_to_right(Align::Center);
+        self.header(&mut area(header.shrink2(vec2(20.0, 8.0)), across, theme::BG, ui));
         let down = Layout::top_down(Align::Min);
-        let from_list = self.list(&mut area(list.shrink(10.0), down, ui));
-        let from_detail = self.detail(&mut area(detail.shrink2(vec2(20.0, 12.0)), down, ui));
+        let from_list = self.list(&mut area(list.shrink(10.0), down, theme::SURFACE, ui));
+        let from_detail = self.detail(&mut area(detail.shrink2(vec2(20.0, 12.0)), down, theme::BG, ui));
         request = request.or(from_list).or(from_detail);
-        let from_footer = self.footer(&mut area(
-            footer.shrink2(vec2(20.0, 8.0)),
-            Layout::left_to_right(Align::Center),
-            ui,
-        ));
+        let from_footer = self.footer(&mut area(footer.shrink2(vec2(20.0, 8.0)), across, theme::BG, ui));
         request.or(from_footer)
     }
 
