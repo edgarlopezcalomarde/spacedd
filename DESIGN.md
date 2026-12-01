@@ -34,7 +34,13 @@ Cuatro tamaños: mini (60 %), pequeño (72 %, el de serie), mediano (86 %) y gra
 
 ## Menú de sesión y ajustes
 
-Piezas en `src/overlay/widgets.rs`: botones en cápsula (principal blanco, secundario `#1e2128`, borrar `#f28b82` sobre `#2a1f22`), rótulos en mayúsculas `#9aa1af`, celdas redondas con anillo claro separado para color, icono y fondo, interruptores de 46 × 28 con el color de la sesión y selector segmentado. Borrar no pide confirmación: ofrece **Deshacer**. Los ajustes son una tarjeta propia de 880 × 740 como máximo, radio 32, con las pestañas **Ventanas** y **General** y el guardado abajo.
+Piezas en `src/overlay/widgets.rs`: botones en cápsula (principal blanco, secundario `#1e2128`, borrar `#f28b82` sobre `#2a1f22`), rótulos en mayúsculas `#9aa1af`, celdas redondas con anillo claro separado para color, icono y fondo, interruptores de 46 × 28 con el color de la sesión y selector segmentado. Borrar no pide confirmación en el dock: ofrece **Deshacer**.
+
+## Ajustes
+
+Tarjeta de 1080 × 720 como máximo, radio 20. Barra lateral de 232 px (`#1b1e24`) con las secciones y las sesiones, que son destino al arrastrar (borde claro); a su lado, la página, con «Esc» y la cruz arriba a la derecha. Sin botón de guardado general. Los ajustes van en grupos (`widgets::group`, radio 14) de filas separadas por una línea; la sesión se reparte en dos columnas desde 660 px.
+
+**Procesos** es una tabla de filas de 44 px agrupadas, con casilla, icono real del programa, dos líneas, estado, memoria, procesador y menú. El estado lleva forma y texto: punto relleno (a la vista), hueco (oculto), copo `#8fc7ff` (congelado) y raya (de fondo). La selección abre una barra abajo; «Finalizar» pide confirmar en la misma barra, en rojo, y no admite un doble clic. El orden no cambia mientras el puntero está sobre la lista.
 
 ## Tipografía
 

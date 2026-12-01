@@ -3,6 +3,8 @@
 
 mod dock;
 mod mark;
+mod page;
+mod processes;
 mod session;
 mod settings;
 pub mod widgets;
@@ -85,11 +87,20 @@ enum Request {
     Undo,
 }
 
-/// Pestaña de los ajustes, cuando están abiertos.
+/// Página de los ajustes, cuando están abiertos.
 #[derive(PartialEq, Clone, Copy)]
 enum Settings {
-    Windows,
+    Processes,
     General,
+    Session(u64),
+}
+
+/// Atajo que se está grabando.
+#[derive(PartialEq, Clone, Copy)]
+enum Slot {
+    /// Uno de los generales, por su posición.
+    Global(usize),
+    Session(u64),
 }
 
 struct Overlay {
@@ -147,7 +158,8 @@ struct Overlay {
     /// Alto que ocupó el contenido del panel del dock.
     panel_content: f32,
     /// Atajo que se está grabando en los ajustes.
-    recording: Option<usize>,
+    recording: Option<Slot>,
+    procs: processes::View,
     tip: Option<dock::Tip>,
     /// Zonas a las que está recortada la ventana (modo dock), en píxeles.
     region: Vec<[i32; 4]>,
@@ -347,6 +359,7 @@ impl Overlay {
             removed: None,
             panel_content: 600.0,
             recording: None,
+            procs: processes::View::default(),
             tip: None,
             region: Vec::new(),
             context: ctx.clone(),
@@ -705,8 +718,16 @@ impl Overlay {
             match settings::record(key, modifiers) {
                 settings::Recorded::Ignore => continue,
                 settings::Recorded::Cancel => {}
-                settings::Recorded::Clear => self.hotkey(slot).clear(),
-                settings::Recorded::Combo(combo) => *self.hotkey(slot) = combo,
+                settings::Recorded::Clear => {
+                    if let Some(hotkey) = self.hotkey(slot) {
+                        hotkey.clear();
+                    }
+                }
+                settings::Recorded::Combo(combo) => {
+                    if let Some(hotkey) = self.hotkey(slot) {
+                        *hotkey = combo;
+                    }
+                }
             }
             self.recording = None;
             break;
@@ -755,7 +776,10 @@ impl Overlay {
                 if !self.persist() {
                     return;
                 }
-                if self.docked() {
+                if self.settings.is_some() {
+                    self.settings = Some(Settings::Session(self.next_key));
+                    self.focus = Some(session_name_id());
+                } else if self.docked() {
                     // En el dock se entra directamente, para ir abriendo lo que haga falta.
                     self.panel = None;
                     self.switch(Some(&name));
@@ -805,6 +829,9 @@ impl Overlay {
                 self.config.scenes.retain(|s| s.key != key);
                 self.pick = Pick::Desktop;
                 self.panel = None;
+                if self.settings == Some(Settings::Session(key)) {
+                    self.settings = Some(Settings::Processes);
+                }
                 // En el dock, que desaparezca su casilla ya lo dice.
                 if self.persist() && !self.docked() {
                     self.message = Some(("Sesión eliminada.".into(), false));
@@ -835,8 +862,16 @@ impl Overlay {
             self.record_hotkey(ctx);
             return None;
         }
+        // Con un menú abierto, las teclas son para él.
+        if egui::Popup::is_any_open(ctx) {
+            return None;
+        }
         let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if pressed(Modifiers::NONE, Key::Escape) {
+            // En «Procesos», Esc suelta antes lo seleccionado.
+            if self.settings == Some(Settings::Processes) && self.procs.clear_selection() {
+                return None;
+            }
             if self.panel.take().is_none() {
                 if self.settings.is_some() {
                     self.show_settings(None);
@@ -907,7 +942,7 @@ impl Overlay {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             theme::keycap(ui, "Esc");
             if ui.button("Ajustes").clicked() {
-                self.show_settings(self.settings.is_none().then_some(Settings::General));
+                self.show_settings(self.settings.is_none().then_some(Settings::Processes));
             }
         });
     }

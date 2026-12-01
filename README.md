@@ -68,8 +68,20 @@ Si cierras todas sus ventanas y sales, se guarda vacía y no vuelve a abrirlas. 
 
 ## Ajustes
 
-- **Ventanas**: las abiertas y la sesión de cada una; cámbiala en su desplegable o elige **Sin sesión**. La que lleves a una sesión que no está en uso se oculta y aparece al abrirla.
+Una barra lateral con **Procesos**, **General** y tus sesiones. Los cambios se guardan al momento; Esc cierra.
+
+- **Sesiones**: clic en una para cambiar su nombre, aspecto, fondo, atajo, interruptores, navegador y ventanas guardadas. Crea otra con **Nueva sesión** y reordénalas arrastrando (o con Alt+↑/↓).
 - **General**: modo de uso, tamaño del dock, atajos, animaciones y arranque con Windows.
+
+### Procesos
+
+Lo que está en marcha, con su estado (a la vista, oculto, congelado o de fondo), memoria y uso de procesador. Solo se mide mientras miras esta página.
+
+- **Agrupar** por sesión, por programa (cada uno de sus procesos) o nada. Un programa incluye los procesos que lanzó y no tienen ventana propia.
+- **Filtros**: con ventana, en segundo plano, solo congelados y los de Windows (apagados de serie).
+- **Mover** ventanas a otra sesión: arrástralas a la barra lateral, usa **⋯** o selecciona varias y pulsa **Mover a…**. La que lleves a una sesión que no está en uso se oculta y aparece al abrirla. Despliega un programa para mover una sola de sus ventanas. Lo que no tiene ventana no se puede mover.
+- **Cerrar ventanas** se lo pide al programa; antes despierta lo congelado. Si pregunta algo, sigue abierta en su sesión: ve a ella para contestar.
+- **Finalizar** mata los procesos, tras confirmarlo, y **se pierde lo no guardado**. Los de Windows no se pueden finalizar, y los de administrador tampoco si spacedd no lo es.
 
 ## Congelar al salir
 

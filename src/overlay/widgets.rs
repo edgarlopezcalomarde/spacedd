@@ -11,6 +11,8 @@ pub const BG: Color32 = Color32::from_rgb(0x14, 0x16, 0x1b);
 pub const LINE: Color32 = Color32::from_rgb(0x2a, 0x2e, 0x36);
 pub const SURFACE: Color32 = Color32::from_rgb(0x1e, 0x21, 0x28);
 pub const CARD: Color32 = Color32::from_rgb(0x1b, 0x1e, 0x24);
+/// Elemento elegido o encendido sobre una tarjeta.
+pub const RAISED: Color32 = Color32::from_rgb(0x2a, 0x2e, 0x37);
 pub const BRIGHT: Color32 = Color32::from_rgb(0xf2, 0xf4, 0xf8);
 pub const SOFT: Color32 = Color32::from_rgb(0xe4, 0xe8, 0xef);
 pub const QUIET: Color32 = Color32::from_rgb(0xb9, 0xbf, 0xcc);
@@ -31,7 +33,7 @@ fn hover(ui: &egui::Ui, response: &Response) -> f32 {
         .animate_bool(response.id.with("hover"), response.hovered() || response.has_focus())
 }
 
-fn focus_ring(ui: &egui::Ui, response: &Response, rect: Rect, radius: f32) {
+pub fn focus_ring(ui: &egui::Ui, response: &Response, rect: Rect, radius: f32) {
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(3.0),
@@ -120,15 +122,15 @@ pub fn glyph(painter: &egui::Painter, center: Pos2, size: f32, width: f32, color
 
 /// Fila de opciones excluyentes dentro de una cápsula.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options: &[(T, &str)], name: &str) -> bool {
-    let galleys: Vec<_> = options.iter().map(|o| text(ui, o.1, 14.0, QUIET)).collect();
-    let width: f32 = galleys.iter().map(|g| g.size().x + 40.0).sum::<f32>() + 4.0 * (options.len() as f32 + 1.0);
-    let (frame, _) = ui.allocate_exact_size(vec2(width, 48.0), Sense::hover());
-    ui.painter().rect_filled(frame, CornerRadius::same(24), SURFACE);
-    let mut x = frame.left() + 4.0;
+    let galleys: Vec<_> = options.iter().map(|o| text(ui, o.1, 12.5, QUIET)).collect();
+    let width: f32 = galleys.iter().map(|g| g.size().x + 24.0).sum::<f32>() + 3.0 * (options.len() as f32 + 1.0);
+    let (frame, _) = ui.allocate_exact_size(vec2(width, 34.0), Sense::hover());
+    ui.painter().rect_filled(frame, CornerRadius::same(17), SURFACE);
+    let mut x = frame.left() + 3.0;
     let mut changed = false;
     for (option, galley) in options.iter().zip(galleys) {
-        let rect = Rect::from_min_size(pos2(x, frame.top() + 4.0), vec2(galley.size().x + 40.0, 40.0));
-        x = rect.right() + 4.0;
+        let rect = Rect::from_min_size(pos2(x, frame.top() + 3.0), vec2(galley.size().x + 24.0, 28.0));
+        x = rect.right() + 3.0;
         let response = ui.interact(rect, ui.make_persistent_id((name, option.1)), Sense::click());
         let selected = *value == option.0;
         response.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, selected, option.1));
@@ -138,18 +140,120 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options:
         }
         let on = ease_in_out(ui.ctx().animate_bool(response.id.with("on"), selected));
         let fill = BRIGHT.gamma_multiply(on);
-        ui.painter().rect_filled(rect, CornerRadius::same(20), fill);
+        ui.painter().rect_filled(rect, CornerRadius::same(14), fill);
         if on < 1.0 && hover(ui, &response) > 0.0 {
             let glow = LINE.gamma_multiply(hover(ui, &response) * (1.0 - on));
-            ui.painter().rect_filled(rect, CornerRadius::same(20), glow);
+            ui.painter().rect_filled(rect, CornerRadius::same(14), glow);
         }
         let color = if on > 0.5 { BG } else { QUIET };
-        let galley = text(ui, option.1, 14.0, color);
+        let galley = text(ui, option.1, 12.5, color);
         ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
-        focus_ring(ui, &response, rect, 20.0);
+        focus_ring(ui, &response, rect, 14.0);
         response.on_hover_cursor(egui::CursorIcon::PointingHand);
     }
     changed
+}
+
+/// Filtro que se enciende y se apaga.
+pub fn chip(ui: &mut egui::Ui, on: &mut bool, label: &str) {
+    let ink = if *on { BRIGHT } else { MUTED };
+    let galley = text(ui, label, 12.0, ink);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, 26.0), Sense::click());
+    if response.clicked() {
+        *on = !*on;
+    }
+    response.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, *on, label));
+    let hover = hover(ui, &response);
+    let fill = if *on {
+        lift(RAISED, hover)
+    } else {
+        LINE.gamma_multiply(hover)
+    };
+    let border = Stroke::new(1.0, if *on { DASH } else { LINE });
+    ui.painter()
+        .rect(rect, CornerRadius::same(13), fill, border, StrokeKind::Inside);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ink);
+    focus_ring(ui, &response, rect, 13.0);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand);
+}
+
+/// Casilla de selección de 16 px centrada en `rect`.
+pub fn check(ui: &mut egui::Ui, rect: Rect, id: egui::Id, on: bool, label: &str) -> Response {
+    let response = ui.interact(rect, id, Sense::click());
+    response.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
+    let square = Rect::from_center_size(rect.center(), Vec2::splat(16.0));
+    let (fill, border) = if on {
+        (BRIGHT, BRIGHT)
+    } else {
+        (Color32::TRANSPARENT, if response.hovered() { MUTED } else { DASH })
+    };
+    ui.painter().rect(
+        square,
+        CornerRadius::same(5),
+        fill,
+        Stroke::new(1.5, border),
+        StrokeKind::Inside,
+    );
+    if on {
+        let tick: &[&[[f32; 2]]] = &[&[[5., 12.5], [10., 17.], [19., 7.5]]];
+        glyph(ui.painter(), square.center(), 14.0, 3.2, BG, tick);
+    }
+    focus_ring(ui, &response, square, 5.0);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Flecha que señala si algo está desplegado.
+pub fn chevron(painter: &egui::Painter, center: Pos2, open: bool) {
+    let lines: &[&[[f32; 2]]] = if open {
+        &[&[[6., 9.], [12., 15.], [18., 9.]]]
+    } else {
+        &[&[[9., 6.], [15., 12.], [9., 18.]]]
+    };
+    glyph(painter, center, 14.0, 2.2, MUTED, lines);
+}
+
+/// Grupo de ajustes sobre una tarjeta.
+pub fn group<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let frame = egui::Frame::new()
+        .fill(CARD)
+        .corner_radius(CornerRadius::same(14))
+        .inner_margin(egui::Margin::symmetric(14, 6));
+    let shown = frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 4.0;
+        content(ui)
+    });
+    shown.inner
+}
+
+/// Fila «texto … control» de un grupo, con explicación opcional.
+pub fn setting(ui: &mut egui::Ui, label: &str, help: &str, control: impl FnOnce(&mut egui::Ui)) {
+    let height = if help.is_empty() { 36.0 } else { 46.0 };
+    let size = vec2(ui.available_width(), height);
+    ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.set_min_size(size);
+        control(ui);
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let title = egui::RichText::new(label).font(theme::semibold(14.0)).color(BRIGHT);
+            if help.is_empty() {
+                ui.add(egui::Label::new(title).truncate());
+                return;
+            }
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add_space(5.0);
+                ui.add(egui::Label::new(title).truncate());
+                let help = egui::RichText::new(help).size(12.0).color(MUTED);
+                ui.add(egui::Label::new(help).truncate());
+            });
+        });
+    });
+}
+
+/// Línea entre dos filas de un grupo.
+pub fn divider(ui: &mut egui::Ui) {
+    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(line, 0.0, LINE);
 }
 
 /// Interruptor. Encendido toma el color `accent`, con la bola en `knob`.

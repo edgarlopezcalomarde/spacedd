@@ -34,6 +34,8 @@ pub const PLAIN: &str = "liso";
 pub const WIDTH: f32 = 320.0;
 /// Lado en píxeles de las imágenes ya recortadas.
 const SIDE: u32 = 96;
+/// Lado en píxeles de los iconos de programas: se ven a 22 o 24.
+const ICON: i32 = 48;
 
 enum Part {
     Line(&'static [[f32; 2]]),
@@ -210,6 +212,22 @@ impl Images {
                 let pixels = decode(path).ok()?;
                 let size = [SIDE as usize; 2];
                 let image = egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
+                Some(ctx.load_texture(path, image, egui::TextureOptions::LINEAR))
+            })
+            .as_ref()
+            .map(|texture| texture.id())
+    }
+
+    /// Icono de un programa; `None` si no tiene.
+    // shortcut: se lee en el hilo de la interfaz la primera vez; si abrir «Procesos» con
+    // cientos de programas se nota, pasarlo al hilo que los mide.
+    pub fn icon(&mut self, ctx: &egui::Context, path: &str) -> Option<egui::TextureId> {
+        self.0
+            .entry(format!("icon:{path}"))
+            .or_insert_with(|| {
+                let pixels = crate::procs::icon(path, ICON)?;
+                let size = [ICON as usize; 2];
+                let image = egui::ColorImage::from_rgba_premultiplied(size, &pixels);
                 Some(ctx.load_texture(path, image, egui::TextureOptions::LINEAR))
             })
             .as_ref()

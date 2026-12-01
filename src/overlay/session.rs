@@ -7,7 +7,14 @@ use crate::theme;
 use eframe::egui::{self, Align, Layout, RichText};
 
 /// Campo de texto ligado a la configuración: mientras tiene el foco no se guarda.
-fn field(ui: &mut egui::Ui, editing: &mut bool, value: &mut String, hint: &str, name: &str, width: f32) -> egui::Response {
+pub(super) fn field(
+    ui: &mut egui::Ui,
+    editing: &mut bool,
+    value: &mut String,
+    hint: &str,
+    name: &str,
+    width: f32,
+) -> egui::Response {
     let response = ui.add(egui::TextEdit::singleline(value).hint_text(hint).desired_width(width));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name));
     *editing |= response.has_focus();
@@ -24,7 +31,7 @@ fn section(ui: &mut egui::Ui, title: &str) {
 }
 
 /// Nombre legible del programa.
-fn program(window: &SavedWindow) -> String {
+pub(super) fn program(window: &SavedWindow) -> String {
     if let Some(id) = window.path.strip_prefix(r"shell:AppsFolder\") {
         return id
             .split(['_', '!'])
@@ -44,7 +51,7 @@ fn program(window: &SavedWindow) -> String {
 }
 
 /// Lista editable de direcciones.
-fn urls(ui: &mut egui::Ui, editing: &mut bool, list: &mut Vec<String>) {
+pub(super) fn urls(ui: &mut egui::Ui, editing: &mut bool, list: &mut Vec<String>) {
     let mut gone = None;
     for (i, url) in list.iter_mut().enumerate() {
         ui.push_id(i, |ui| {
@@ -94,7 +101,7 @@ fn saved_windows(ui: &mut egui::Ui, editing: &mut bool, scene: &mut Scene) {
     }
 }
 
-fn manual_content(ui: &mut egui::Ui, editing: &mut bool, scene: &mut Scene) {
+pub(super) fn manual_content(ui: &mut egui::Ui, editing: &mut bool, scene: &mut Scene) {
     section(ui, "Direcciones");
     ui.push_id("scene-urls", |ui| urls(ui, editing, &mut scene.urls));
     section(ui, "Aplicaciones");

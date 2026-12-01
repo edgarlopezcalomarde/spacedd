@@ -478,7 +478,7 @@ impl Overlay {
         }
         if settings.clicked() {
             self.panel = None;
-            self.show_settings(Some(Settings::General));
+            self.show_settings(Some(Settings::Processes));
         }
         y += item + space;
 
@@ -610,7 +610,7 @@ impl Overlay {
 }
 
 /// Campo de nombre en forma de cápsula. Devuelve (tiene el foco, se ha pulsado Intro).
-fn name_field(ui: &mut egui::Ui, value: &mut String, id: Id, width: f32, name: &str) -> (bool, bool) {
+pub(super) fn name_field(ui: &mut egui::Ui, value: &mut String, id: Id, width: f32, name: &str) -> (bool, bool) {
     let frame = egui::Frame::new()
         .fill(SURFACE)
         .stroke(Stroke::new(1.0, LINE))
